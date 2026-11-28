@@ -676,9 +676,10 @@ const createSaleRecord = async (
                 THEN im.source_id
               ELSE SUBSTRING_INDEX(im.source_id, ':', 1)
             END
-        ) AS inventory_cost
-          ON inventory_cost.businessId = oi.business_id
-          AND inventory_cost.orderItemId = CAST(oi.id AS CHAR)
+                ) AS inventory_cost
+                  ON inventory_cost.businessId = oi.business_id
+                  AND CAST(inventory_cost.orderItemId AS BINARY) =
+                      CAST(CAST(oi.id AS CHAR) AS BINARY)
         WHERE
           oi.business_id = ?
           AND oi.order_id = ?
