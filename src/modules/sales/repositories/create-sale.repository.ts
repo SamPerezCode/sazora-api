@@ -118,7 +118,7 @@ const findOrderSaleState = async (
             SUM(
               CASE
                 WHEN oi.status = 'ACTIVE'
-                  THEN oi.line_net_total
+                  THEN (oi.quantity * oi.unit_net_price)
                 ELSE 0
               END
             ),
@@ -131,7 +131,7 @@ const findOrderSaleState = async (
             SUM(
               CASE
                 WHEN oi.status = 'ACTIVE'
-                  THEN oi.line_tax_total
+                  THEN (oi.quantity * oi.unit_tax_amount)
                 ELSE 0
               END
             ),
@@ -145,7 +145,7 @@ const findOrderSaleState = async (
               SUM(
                 CASE
                   WHEN oi.status = 'ACTIVE'
-                    THEN oi.line_total
+                    THEN (oi.quantity * oi.unit_price)
                   ELSE 0
                 END
               ),
@@ -203,7 +203,7 @@ const createSaleRecord = async (
               SUM(
                 CASE
                   WHEN oi.status = 'ACTIVE'
-                    THEN oi.line_net_total
+                    THEN (oi.quantity * oi.unit_net_price)
                   ELSE 0
                 END
               ),
@@ -216,7 +216,7 @@ const createSaleRecord = async (
               SUM(
                 CASE
                   WHEN oi.status = 'ACTIVE'
-                    THEN oi.line_tax_total
+                    THEN (oi.quantity * oi.unit_tax_amount)
                   ELSE 0
                 END
               ),
@@ -230,7 +230,7 @@ const createSaleRecord = async (
                 SUM(
                   CASE
                     WHEN oi.status = 'ACTIVE'
-                      THEN oi.line_total
+                      THEN (oi.quantity * oi.unit_price)
                     ELSE 0
                   END
                 ),
@@ -581,9 +581,9 @@ const createSaleRecord = async (
           oi.unit_net_price,
           oi.unit_tax_amount,
           0.000000,
-          oi.line_net_total,
-          oi.line_tax_total,
-          oi.line_total,
+         (oi.quantity * oi.unit_net_price),
+         (oi.quantity * oi.unit_tax_amount),
+         (oi.quantity * oi.unit_price),
                     CASE
             WHEN
               inventory_cost.movementLineCount IS NOT NULL
@@ -597,7 +597,7 @@ const createSaleRecord = async (
               inventory_cost.movementLineCount IS NOT NULL
               AND inventory_cost.movementLineCount =
                 inventory_cost.valuedLineCount
-              THEN oi.line_net_total - inventory_cost.costTotal
+              THEN (oi.quantity * oi.unit_net_price) - inventory_cost.costTotal
             ELSE NULL
           END
         FROM order_items AS oi
