@@ -11,6 +11,10 @@ import type {
   PublicOrderRequestStatus,
 } from "../public-order-request.types";
 import { findPublicOrderRequestById } from "./public-order-request.repository";
+import { formatDateInTimezone } from "../../../shared/dates/local-date";
+import { AppError } from "../../../shared/errors/app-error";
+import { calculateOrderItemTax } from "../../orders/order-tax-calculation";
+import type { TaxType } from "../../tax-classes/tax-class.types";
 
 type RequestStateRow = RowDataPacket & {
   status: PublicOrderRequestStatus;
@@ -31,7 +35,17 @@ type RequestItemForOrderRow = RowDataPacket & {
   notes: string | null;
   preparationAreaId: string;
   fulfillmentMode: ProductFulfillmentMode;
+  taxClassId: string | null;
+  taxCode: string | null;
+  taxName: string | null;
+  taxType: TaxType | null;
+  taxRate: string | null;
+  priceIncludesTax: number;
   isOperationallyAvailable: number;
+};
+
+type BusinessTimezoneRow = RowDataPacket & {
+  timezone: string;
 };
 
 type TransitionResult =
@@ -298,39 +312,97 @@ const acceptPublicOrderRequestRecord = async (
       };
     }
 
+    const [businessRows] = await connection.execute<BusinessTimezoneRow[]>(
+      `
+        SELECT timezone
+        FROM businesses
+        WHERE id = ?
+        LIMIT 1
+        FOR SHARE
+      `,
+      [businessId],
+    );
+
+    const business = businessRows[0];
+
+    if (!business) {
+      throw new Error("No fue posible recuperar la zona horaria del negocio");
+    }
+
+    const effectiveTaxDate = formatDateInTimezone(
+      new Date(),
+      business.timezone,
+    );
+
     const [itemRows] = await connection.execute<RequestItemForOrderRow[]>(
       `
-          SELECT
-            CAST(pori.product_id AS CHAR) AS productId,
-            pori.product_name AS productName,
-            pori.quantity,
-            CAST(pori.unit_price AS CHAR) AS unitPrice,
-            pori.notes,
-            CAST(p.preparation_area_id AS CHAR)
-              AS preparationAreaId,
-            p.fulfillment_mode AS fulfillmentMode,
-            (
-              p.is_active = TRUE
-              AND c.is_active = TRUE
-              AND pa.is_active = TRUE
-            ) AS isOperationallyAvailable
-          FROM public_order_request_items AS pori
-          INNER JOIN products AS p
-            ON p.business_id = pori.business_id
-            AND p.id = pori.product_id
-          INNER JOIN categories AS c
-            ON c.business_id = p.business_id
-            AND c.id = p.category_id
-          INNER JOIN preparation_areas AS pa
-            ON pa.business_id = p.business_id
-            AND pa.id = p.preparation_area_id
-          WHERE
-            pori.business_id = ?
-            AND pori.public_order_request_id = ?
-          ORDER BY pori.id ASC
-          FOR SHARE
-        `,
-      [businessId, requestId],
+        SELECT
+          CAST(pori.product_id AS CHAR) AS productId,
+          pori.product_name AS productName,
+          pori.quantity,
+          CAST(pori.unit_price AS CHAR) AS unitPrice,
+          pori.notes,
+          CAST(p.preparation_area_id AS CHAR) AS preparationAreaId,
+          p.fulfillment_mode AS fulfillmentMode,
+          CAST(p.tax_class_id AS CHAR) AS taxClassId,
+          tc.code AS taxCode,
+          tc.name AS taxName,
+          tc.tax_type AS taxType,
+          CAST(tr.rate AS CHAR) AS taxRate,
+          p.price_includes_tax AS priceIncludesTax,
+          (
+            p.is_active = TRUE
+            AND c.is_active = TRUE
+            AND pa.is_active = TRUE
+            AND EXISTS (
+              SELECT 1
+              FROM preparation_area_locations AS pal
+              WHERE pal.business_id = p.business_id
+                AND pal.preparation_area_id = p.preparation_area_id
+                AND pal.location_id = ?
+            )
+            AND (
+              p.tax_class_id IS NULL
+              OR (
+                tc.is_active = TRUE
+                AND tr.id IS NOT NULL
+              )
+            )
+          ) AS isOperationallyAvailable
+        FROM public_order_request_items AS pori
+        INNER JOIN products AS p
+          ON p.business_id = pori.business_id
+          AND p.id = pori.product_id
+        INNER JOIN categories AS c
+          ON c.business_id = p.business_id
+          AND c.id = p.category_id
+        INNER JOIN preparation_areas AS pa
+          ON pa.business_id = p.business_id
+          AND pa.id = p.preparation_area_id
+        LEFT JOIN tax_classes AS tc
+          ON tc.business_id = p.business_id
+          AND tc.id = p.tax_class_id
+        LEFT JOIN tax_rates AS tr
+          ON tr.business_id = p.business_id
+          AND tr.tax_class_id = p.tax_class_id
+          AND tr.is_active = TRUE
+          AND tr.valid_from <= ?
+          AND (
+            tr.valid_to IS NULL
+            OR tr.valid_to >= ?
+          )
+        WHERE pori.business_id = ?
+          AND pori.public_order_request_id = ?
+        ORDER BY pori.id ASC
+        FOR SHARE
+      `,
+      [
+        currentRequest.locationId,
+        effectiveTaxDate,
+        effectiveTaxDate,
+        businessId,
+        requestId,
+      ],
     );
 
     if (
@@ -426,32 +498,67 @@ const acceptPublicOrderRequestRecord = async (
     );
 
     for (const item of itemRows) {
+      const taxCalculation = calculateOrderItemTax({
+        listedUnitPrice: item.unitPrice,
+        taxRate: item.taxRate ?? "0.0000",
+        priceIncludesTax: Boolean(item.priceIncludesTax),
+      });
+
+      // Evitar aceptar silenciosamente un total diferente del solicitado.
+      // Ambos valores están expresados con dos decimales.
+      if (taxCalculation.unitPrice !== item.unitPrice) {
+        throw new AppError(
+          "El cálculo tributario cambia el precio solicitado. Revisa la configuración de precios del menú antes de aceptar.",
+          409,
+          "PUBLIC_ORDER_REQUEST_PRICE_MISMATCH",
+        );
+      }
+
       await connection.execute<ResultSetHeader>(
         `
           INSERT INTO order_items (
             business_id,
             order_id,
             product_id,
+            tax_class_id,
             preparation_area_id,
             fulfillment_mode,
             added_by_membership_id,
             product_name,
             quantity,
             unit_price,
+            tax_code,
+            tax_name,
+            tax_type,
+            tax_rate,
+            price_includes_tax,
+            unit_net_price,
+            unit_tax_amount,
             notes
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (
+            ?, ?, ?, ?, ?, ?, ?, ?, ?,
+            ?, ?, ?, ?, ?, ?, ?, ?, ?
+          )
         `,
         [
           businessId,
           orderId,
           item.productId,
+          item.taxClassId,
           item.preparationAreaId,
           item.fulfillmentMode,
           membershipId,
           item.productName,
           item.quantity,
-          item.unitPrice,
+          taxCalculation.unitPrice,
+          item.taxCode,
+          item.taxName,
+          item.taxType,
+          item.taxRate ?? "0.0000",
+          Boolean(item.priceIncludesTax),
+          taxCalculation.unitNetPrice,
+          taxCalculation.unitTaxAmount,
           item.notes,
         ],
       );
