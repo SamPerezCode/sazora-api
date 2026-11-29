@@ -394,7 +394,7 @@ const createPublicOrderRequestRecord = async (
           AND pal.location_id = ?
         FOR SHARE
       `,
-      [business.businessId, data.locationId, ...productIds],
+      [business.businessId, ...productIds, data.locationId],
     );
 
     const productById = new Map(
