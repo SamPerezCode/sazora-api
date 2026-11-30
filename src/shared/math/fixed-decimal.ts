@@ -18,8 +18,9 @@ const decimalToScaledBigInt = (value: string, scale: number): bigint => {
 
   const sign = match[1] === "-" ? -1n : 1n;
   const whole = match[2] ?? "0";
-  const fraction = match[3] ?? "";
-
+  // Los ceros finales no alteran el valor ni requieren mayor precisión.
+  // Los decimales significativos siguen sujetos a la escala permitida.
+  const fraction = (match[3] ?? "").replace(/0+$/, "");
   if (fraction.length > scale) {
     throw new Error(
       `El decimal ${value} supera la escala permitida de ${scale}`,
