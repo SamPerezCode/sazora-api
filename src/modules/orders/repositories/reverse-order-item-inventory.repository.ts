@@ -105,7 +105,8 @@ const reverseOrderItemInventory = async (
 
         LEFT JOIN order_items AS oi
           ON oi.business_id = im.business_id
-          AND CAST(oi.id AS CHAR) = im.source_id
+          AND CAST(CAST(oi.id AS CHAR) AS BINARY) =
+              CAST(im.source_id AS BINARY)
 
         LEFT JOIN orders AS o
           ON o.business_id = oi.business_id
