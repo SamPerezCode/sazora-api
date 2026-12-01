@@ -226,6 +226,70 @@ const exportSalesReport = async (
   detail.getRow(1).font = { bold: true };
   detail.autoFilter = `A1:K${sales.length + 1}`;
 
+  for (const sheet of [summary, detail]) {
+    sheet.views = [
+      {
+        state: "frozen",
+        ySplit: 1,
+        showGridLines: false,
+      },
+    ];
+
+    sheet.pageSetup = {
+      paperSize: 9,
+      orientation: sheet === detail ? "landscape" : "portrait",
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      horizontalCentered: true,
+      margins: {
+        left: 0.4,
+        right: 0.4,
+        top: 0.6,
+        bottom: 0.6,
+        header: 0.25,
+        footer: 0.25,
+      },
+      printArea:
+        sheet === summary ? `A1:B${sheet.rowCount}` : `A1:K${sheet.rowCount}`,
+      printTitlesRow: "1:1",
+    };
+
+    sheet.eachRow((row) => {
+      row.eachCell({ includeEmpty: true }, (cell) => {
+        cell.border = {
+          top: { style: "thin", color: { argb: "FFD1D5DB" } },
+          left: { style: "thin", color: { argb: "FFD1D5DB" } },
+          bottom: { style: "thin", color: { argb: "FFD1D5DB" } },
+          right: { style: "thin", color: { argb: "FFD1D5DB" } },
+        };
+
+        cell.alignment = {
+          ...cell.alignment,
+          vertical: "middle",
+          wrapText: true,
+        };
+      });
+
+      row.height = Math.max(row.height ?? 0, 24);
+    });
+
+    const heading = sheet.getRow(1);
+    heading.height = 32;
+
+    heading.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF1E332A" },
+      };
+    });
+  }
+
+  summary.getColumn(1).width = 48;
+  summary.getColumn(2).width = 42;
+
   return Buffer.from(await workbook.xlsx.writeBuffer());
 };
 
