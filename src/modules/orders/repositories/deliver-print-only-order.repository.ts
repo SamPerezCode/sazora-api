@@ -129,7 +129,6 @@ const deliverPrintOnlyOrder = async (
           UPDATE kitchen_ticket_items
           SET
             preparation_status = 'DELIVERED',
-            started_at = COALESCE(started_at, ?),
             ready_at = COALESCE(ready_at, ?),
             delivered_at = ?,
             last_changed_by_membership_id = ?
@@ -137,16 +136,8 @@ const deliverPrintOnlyOrder = async (
             business_id = ?
             AND id IN (${placeholders})
         `,
-        [
-          deliveredAt,
-          deliveredAt,
-          deliveredAt,
-          membershipId,
-          businessId,
-          ...itemIds,
-        ],
+        [deliveredAt, deliveredAt, membershipId, businessId, ...itemIds],
       );
-
       const historyPlaceholders = itemsToChange
         .map(() => "(?, ?, ?, ?, 'DELIVERED', ?)")
         .join(", ");
