@@ -49,7 +49,6 @@ const item = (id, status = "PENDING", overrides = {}) => ({
   readyAt: status === "READY" ? new Date("2026-01-01T00:00:00Z") : null,
   startedAt: null,
   quantity: 1,
-  ticketQuantity: 1,
   status: "ACTIVE",
   ...overrides,
 });
@@ -153,12 +152,25 @@ const scenario = () => {
                 args[0] === "1" && state.delivery ? [state.delivery] : [],
               ];
             }
-            if (q.includes("FROM order_items AS oi"))
+            if (q.includes("FROM order_items AS oi")) {
+              assert.doesNotMatch(
+                q,
+                /\bkti\.quantity\b/i,
+                "kitchen_ticket_items no almacena quantity",
+              );
+
+              assert.match(
+                q,
+                /\boi\.quantity\b/i,
+                "La cantidad debe obtenerse de order_items",
+              );
+
               return [
                 structuredClone(
                   state.items.filter((x) => x.status === "ACTIVE"),
                 ),
               ];
+            }
             if (q.includes("COUNT(*)"))
               return [
                 [
@@ -472,7 +484,7 @@ for (const status of [
   });
 }
 
-test("cancelled order lines stay cancelled; missing/cancelled/quantity-mismatched active tickets reject atomically", async () => {
+test("cancelled order lines stay cancelled; invalid active items reject atomically", async () => {
   const s = scenario();
   s.state.items.push(item("403", "CANCELLED", { status: "CANCELLED" }));
   await s.prep();
@@ -481,7 +493,9 @@ test("cancelled order lines stay cancelled; missing/cancelled/quantity-mismatche
     { preparationStatus: "CANCELLED" },
     { kitchenTicketId: null },
     { kitchenTicketItemId: null },
-    { ticketQuantity: 2 },
+    { quantity: 0 },
+    { quantity: -1 },
+    { quantity: 1.5 },
     { preparationStatus: "DELIVERED" },
   ]) {
     const broken = scenario();

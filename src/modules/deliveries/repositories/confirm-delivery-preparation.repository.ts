@@ -37,7 +37,6 @@ type PreparationItemRow = RowDataPacket & {
   preparationStatus: KitchenPreparationStatus | null;
   readyAt: Date | null;
   quantity: number;
-  ticketQuantity: number | null;
 };
 
 type ConfirmDeliveryPreparationResult = Readonly<{
@@ -174,20 +173,32 @@ const confirmDeliveryPreparation = async (
     // LEFT JOIN detects missing/cancelled tickets for ACTIVE order items instead
     // of silently declaring a partially represented order ready.
     const [items] = await connection.execute<PreparationItemRow[]>(
-      `SELECT CAST(oi.id AS CHAR) AS orderItemId, oi.quantity,
-              CAST(kt.id AS CHAR) AS kitchenTicketId,
-              CAST(kti.id AS CHAR) AS kitchenTicketItemId,
-              kti.preparation_status AS preparationStatus, kti.ready_at AS readyAt,
-              kti.quantity AS ticketQuantity
-       FROM order_items AS oi
-       LEFT JOIN kitchen_ticket_items AS kti
-         ON kti.business_id = oi.business_id AND kti.order_item_id = oi.id
-         AND kti.order_id = oi.order_id AND kti.preparation_area_id = oi.preparation_area_id
-       LEFT JOIN kitchen_tickets AS kt
-         ON kt.business_id = kti.business_id AND kt.id = kti.kitchen_ticket_id
-         AND kt.order_id = oi.order_id AND kt.preparation_area_id = oi.preparation_area_id
-       WHERE oi.business_id = ? AND oi.order_id = ? AND oi.status = 'ACTIVE'
-       ORDER BY oi.id FOR UPDATE`,
+      `
+        SELECT
+          CAST(oi.id AS CHAR) AS orderItemId,
+          oi.quantity,
+          CAST(kt.id AS CHAR) AS kitchenTicketId,
+          CAST(kti.id AS CHAR) AS kitchenTicketItemId,
+          kti.preparation_status AS preparationStatus,
+          kti.ready_at AS readyAt
+        FROM order_items AS oi
+        LEFT JOIN kitchen_ticket_items AS kti
+          ON kti.business_id = oi.business_id
+          AND kti.order_item_id = oi.id
+          AND kti.order_id = oi.order_id
+          AND kti.preparation_area_id = oi.preparation_area_id
+        LEFT JOIN kitchen_tickets AS kt
+          ON kt.business_id = kti.business_id
+          AND kt.id = kti.kitchen_ticket_id
+          AND kt.order_id = oi.order_id
+          AND kt.preparation_area_id = oi.preparation_area_id
+        WHERE
+          oi.business_id = ?
+          AND oi.order_id = ?
+          AND oi.status = 'ACTIVE'
+        ORDER BY oi.id
+        FOR UPDATE
+      `,
       [auth.businessId, order.id],
     );
     if (items.length === 0) {
@@ -202,7 +213,8 @@ const confirmDeliveryPreparation = async (
         (item) =>
           !item.kitchenTicketId ||
           !item.kitchenTicketItemId ||
-          item.quantity !== item.ticketQuantity ||
+          !Number.isInteger(item.quantity) ||
+          item.quantity <= 0 ||
           !["PENDING", "IN_PREPARATION", "READY"].includes(
             item.preparationStatus ?? "",
           ) ||
