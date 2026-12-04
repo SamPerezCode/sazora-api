@@ -7,6 +7,7 @@ import type { OrderStatus } from "../order.types";
 
 type OrderStateRow = RowDataPacket & {
   status: OrderStatus;
+  serviceType: string;
   kitchenWorkflowMode: KitchenWorkflowMode | null;
 };
 
@@ -23,6 +24,7 @@ type DeliverPrintOnlyOrderResult =
       items: readonly DeliverableItemRow[];
     }>
   | Readonly<{ kind: "ORDER_NOT_FOUND" }>
+  | Readonly<{ kind: "ORDER_DELIVERY_WORKFLOW_REQUIRED" }>
   | Readonly<{
       kind: "ORDER_NOT_CONFIRMED";
       currentStatus: OrderStatus;
@@ -48,6 +50,7 @@ const deliverPrintOnlyOrder = async (
       `
         SELECT
           status,
+          service_type AS serviceType,
           kitchen_workflow_mode AS kitchenWorkflowMode
         FROM orders
         WHERE
@@ -64,6 +67,17 @@ const deliverPrintOnlyOrder = async (
     if (!order) {
       await connection.rollback();
       return { kind: "ORDER_NOT_FOUND" };
+    }
+
+    if (order.serviceType === "DELIVERY") {
+      const [deliveries] = await connection.execute<RowDataPacket[]>(
+        `SELECT id FROM public_order_deliveries WHERE business_id = ? AND order_id = ? LIMIT 1 FOR UPDATE`,
+        [businessId, orderId],
+      );
+      if (deliveries.length > 0) {
+        await connection.rollback();
+        return { kind: "ORDER_DELIVERY_WORKFLOW_REQUIRED" };
+      }
     }
 
     if (order.status !== "CONFIRMED") {

@@ -3,6 +3,7 @@ import { Router } from "express";
 import { authenticate } from "../auth/middlewares/authenticate.middleware";
 import { authorizePermissions } from "../auth/middlewares/authorize-permissions.middleware";
 import {
+  confirmDeliveryPreparationController,
   configureDeliveryController,
   deliverDeliveryController,
   getDeliveryController,
@@ -12,6 +13,13 @@ import {
 } from "./controllers/delivery.controller";
 
 const deliveryRouter = Router();
+
+deliveryRouter.post(
+  "/:deliveryId/confirm-preparation",
+  authenticate,
+  authorizePermissions("deliveries.manage", "orders.manage"),
+  confirmDeliveryPreparationController,
+);
 
 deliveryRouter.get(
   "/",

@@ -1,8 +1,10 @@
 import type { RequestHandler } from "express";
 
 import { AppError } from "../../../shared/errors/app-error";
+import { confirmDeliveryPreparation } from "../services/confirm-delivery-preparation.service";
 import {
   assignDeliverySchema,
+  confirmDeliveryPreparationSchema,
   deliveryIdParamsSchema,
   publicOrderRequestDeliveryParamsSchema,
 } from "../schemas/delivery.schema";
@@ -109,6 +111,17 @@ const pickUpDeliveryController: RequestHandler = async (request, response) => {
   });
 };
 
+const confirmDeliveryPreparationController: RequestHandler = async (
+  request,
+  response,
+) => {
+  const auth = requireAuth(request);
+  const { deliveryId } = deliveryIdParamsSchema.parse(request.params);
+  confirmDeliveryPreparationSchema.parse(request.body);
+  const preparation = await confirmDeliveryPreparation(auth, deliveryId);
+  response.status(200).json({ status: "success", data: { preparation } });
+};
+
 const startDeliveryController: RequestHandler = async (request, response) => {
   const auth = requireAuth(request);
   const { deliveryId } = deliveryIdParamsSchema.parse(request.params);
@@ -144,6 +157,7 @@ const deliverDeliveryController: RequestHandler = async (request, response) => {
 };
 
 export {
+  confirmDeliveryPreparationController,
   configureDeliveryController,
   deliverDeliveryController,
   getDeliveryController,

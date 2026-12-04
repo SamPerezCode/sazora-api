@@ -54,8 +54,13 @@ const assignDeliverySchema = z.union([
   pendingDeliverySchema,
 ]);
 
+const confirmDeliveryPreparationSchema = z
+  .object({ confirmed: z.literal(true) })
+  .strict();
+
 export {
   assignDeliverySchema,
+  confirmDeliveryPreparationSchema,
   deliveryIdParamsSchema,
   publicOrderRequestDeliveryParamsSchema,
 };

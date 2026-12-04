@@ -80,6 +80,13 @@ const deliverOrderWithoutKitchenScreen = async (
     case "ORDER_NOT_FOUND":
       throw new AppError("La orden no existe", 404, "ORDER_NOT_FOUND");
 
+    case "ORDER_DELIVERY_WORKFLOW_REQUIRED":
+      throw new AppError(
+        "La entrega al cliente debe registrarse desde el domicilio vinculado",
+        409,
+        "ORDER_DELIVERY_WORKFLOW_REQUIRED",
+      );
+
     case "ORDER_NOT_CONFIRMED":
       throw new AppError(
         `No se puede entregar una orden en estado ${result.currentStatus}`,

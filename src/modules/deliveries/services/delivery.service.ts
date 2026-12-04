@@ -76,6 +76,13 @@ const handleActionResult = (
         409,
         "DELIVERY_ORDER_NOT_READY",
       );
+
+    case "ORDER_PAYMENT_REQUIRED":
+      throw new AppError(
+        "La orden requiere un pago verificado para continuar el reparto",
+        409,
+        "ORDER_PAYMENT_REQUIRED",
+      );
   }
 };
 

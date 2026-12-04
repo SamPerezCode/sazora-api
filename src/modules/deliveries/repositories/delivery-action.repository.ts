@@ -15,6 +15,8 @@ type LockedDeliveryRow = RowDataPacket & {
   status: DeliveryStatus;
   assignedDriverMembershipId: string | null;
   orderStatus: string;
+  kitchenWorkflowMode: string | null;
+  paymentStatus: string;
 };
 
 type CountRow = RowDataPacket & {
@@ -31,7 +33,8 @@ type DeliveryActionError =
   | "DELIVERY_NOT_ASSIGNABLE"
   | "DELIVERY_NOT_ASSIGNED_TO_DRIVER"
   | "INVALID_DELIVERY_TRANSITION"
-  | "ORDER_NOT_READY";
+  | "ORDER_NOT_READY"
+  | "ORDER_PAYMENT_REQUIRED";
 
 type DeliveryActionFailure = {
   [ErrorKind in DeliveryActionError]: Readonly<{
@@ -135,7 +138,9 @@ const assignDeliveryDriver = async (
             CAST(
               pod.assigned_driver_membership_id AS CHAR
             ) AS assignedDriverMembershipId,
-            o.status AS orderStatus
+            o.status AS orderStatus,
+            o.kitchen_workflow_mode AS kitchenWorkflowMode,
+            o.payment_status AS paymentStatus
           FROM public_order_deliveries AS pod
           INNER JOIN orders AS o
             ON o.business_id = pod.business_id
@@ -259,7 +264,9 @@ const transitionDriverDelivery = async (
             CAST(
               pod.assigned_driver_membership_id AS CHAR
             ) AS assignedDriverMembershipId,
-            o.status AS orderStatus
+            o.status AS orderStatus,
+            o.kitchen_workflow_mode AS kitchenWorkflowMode,
+            o.payment_status AS paymentStatus
           FROM public_order_deliveries AS pod
           INNER JOIN orders AS o
             ON o.business_id = pod.business_id
@@ -296,6 +303,19 @@ const transitionDriverDelivery = async (
       return {
         kind: "DELIVERY_NOT_ASSIGNED_TO_DRIVER",
       };
+    }
+
+    // PRINT_ONLY preparation and refunds lock the same order. Revalidate its
+    // financial/operational state for every step; READY alone is insufficient.
+    if (current.kitchenWorkflowMode === "PRINT_ONLY") {
+      if (current.paymentStatus !== "VERIFIED") {
+        await connection.rollback();
+        return { kind: "ORDER_PAYMENT_REQUIRED" };
+      }
+      if (current.orderStatus !== "CONFIRMED") {
+        await connection.rollback();
+        return { kind: "INVALID_DELIVERY_TRANSITION" };
+      }
     }
 
     if (current.status !== expectedStatus) {
@@ -404,7 +424,9 @@ const markDeliveryDelivered = async (
             CAST(
               pod.assigned_driver_membership_id AS CHAR
             ) AS assignedDriverMembershipId,
-            o.status AS orderStatus
+            o.status AS orderStatus,
+            o.kitchen_workflow_mode AS kitchenWorkflowMode,
+            o.payment_status AS paymentStatus
           FROM public_order_deliveries AS pod
           INNER JOIN orders AS o
             ON o.business_id = pod.business_id
@@ -441,6 +463,14 @@ const markDeliveryDelivered = async (
       return {
         kind: "DELIVERY_NOT_ASSIGNED_TO_DRIVER",
       };
+    }
+
+    if (
+      current.kitchenWorkflowMode === "PRINT_ONLY" &&
+      current.paymentStatus !== "VERIFIED"
+    ) {
+      await connection.rollback();
+      return { kind: "ORDER_PAYMENT_REQUIRED" };
     }
 
     if (
