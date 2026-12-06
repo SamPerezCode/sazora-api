@@ -25,6 +25,12 @@ import {
   verifyOrderPaymentController,
 } from "../order-payments/controllers/order-payment.controller";
 
+import {
+  createOrderPrebillController,
+  getOrderPrebillController,
+  getOrderPrebillPdfController,
+} from "./controllers/order-prebill.controller";
+
 const orderRouter = Router();
 
 orderRouter.get(
@@ -144,6 +150,27 @@ orderRouter.delete(
   authenticate,
   authorizePermissions("orders.manage"),
   removeOrderItemController,
+);
+
+orderRouter.post(
+  "/:orderId/prebills",
+  authenticate,
+  authorizePermissions("orders.manage"),
+  createOrderPrebillController,
+);
+
+orderRouter.get(
+  "/:orderId/prebills/:prebillId",
+  authenticate,
+  authorizePermissions("orders.read"),
+  getOrderPrebillController,
+);
+
+orderRouter.get(
+  "/:orderId/prebills/:prebillId/pdf",
+  authenticate,
+  authorizePermissions("orders.read"),
+  getOrderPrebillPdfController,
 );
 
 export { orderRouter };

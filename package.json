@@ -27,6 +27,7 @@
     "@types/multer": "^2.2.0",
     "@types/node": "^26.4.0",
     "@types/nodemailer": "^8.0.2",
+    "@types/pdfkit": "^0.17.7",
     "eslint": "^10.9.1",
     "eslint-config-prettier": "^10.1.8",
     "prettier": "^3.9.6",
@@ -44,6 +45,7 @@
     "multer": "^2.4.0",
     "mysql2": "^3.24.4",
     "nodemailer": "^10.0.10",
+    "pdfkit": "^0.21.0",
     "sharp": "^0.35.4",
     "socket.io": "^4.8.3",
     "zod": "^4.5.4"
