@@ -64,6 +64,9 @@ const updateBusinessSettingsSchema = z
       "La descripción del menú debe contener entre 1 y 500 caracteres",
     ),
 
+    showLogoOnKitchenTickets: z.boolean().optional(),
+    showLogoOnReceipts: z.boolean().optional(),
+
     publicMenuEnabled: z.boolean().optional(),
     publicOrderingEnabled: z.boolean().optional(),
   })

@@ -14,6 +14,8 @@ type BusinessSettings = Readonly<{
   primaryColor: string;
   accentColor: string;
   kitchenTicketFooter: string | null;
+  showLogoOnKitchenTickets: boolean;
+  showLogoOnReceipts: boolean;
   publicMenuDescription: string | null;
   publicMenuEnabled: boolean;
   publicOrderingEnabled: boolean;
@@ -32,6 +34,8 @@ type UpdateBusinessSettingsData = Readonly<{
   primaryColor: string;
   accentColor: string;
   kitchenTicketFooter: string | null;
+  showLogoOnKitchenTickets: boolean;
+  showLogoOnReceipts: boolean;
   publicMenuDescription: string | null;
   publicMenuEnabled: boolean;
   publicOrderingEnabled: boolean;

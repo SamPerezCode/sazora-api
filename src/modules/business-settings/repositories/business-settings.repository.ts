@@ -22,6 +22,8 @@ type BusinessSettingsRow = RowDataPacket & {
   primaryColor: string;
   accentColor: string;
   kitchenTicketFooter: string | null;
+  showLogoOnKitchenTickets: number;
+  showLogoOnReceipts: number;
   publicMenuDescription: string | null;
   publicMenuEnabled: number;
   publicOrderingEnabled: number;
@@ -56,6 +58,8 @@ const mapBusinessSettingsRow = (
   primaryColor: row.primaryColor,
   accentColor: row.accentColor,
   kitchenTicketFooter: row.kitchenTicketFooter,
+  showLogoOnKitchenTickets: Boolean(row.showLogoOnKitchenTickets),
+  showLogoOnReceipts: Boolean(row.showLogoOnReceipts),
   publicMenuDescription: row.publicMenuDescription,
   publicMenuEnabled: Boolean(row.publicMenuEnabled),
   publicOrderingEnabled: Boolean(row.publicOrderingEnabled),
@@ -84,6 +88,8 @@ const findBusinessSettingsByBusinessId = async (
         bs.primary_color AS primaryColor,
         bs.accent_color AS accentColor,
         bs.kitchen_ticket_footer AS kitchenTicketFooter,
+        bs.show_logo_on_kitchen_tickets AS showLogoOnKitchenTickets,
+        bs.show_logo_on_receipts AS showLogoOnReceipts,
         bs.public_menu_description AS publicMenuDescription,
         bs.public_menu_enabled AS publicMenuEnabled,
         bs.public_ordering_enabled AS publicOrderingEnabled,
@@ -215,6 +221,8 @@ const updateBusinessSettings = async (
           primary_color = ?,
           accent_color = ?,
           kitchen_ticket_footer = ?,
+          show_logo_on_kitchen_tickets = ?,
+          show_logo_on_receipts = ?,
           public_menu_description = ?,
           public_menu_enabled = ?,
           public_ordering_enabled = ?
@@ -230,6 +238,8 @@ const updateBusinessSettings = async (
         data.primaryColor,
         data.accentColor,
         data.kitchenTicketFooter,
+        data.showLogoOnKitchenTickets,
+        data.showLogoOnReceipts,
         data.publicMenuDescription,
         data.publicMenuEnabled,
         data.publicOrderingEnabled,

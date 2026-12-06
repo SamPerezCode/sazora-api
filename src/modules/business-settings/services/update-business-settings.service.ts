@@ -45,6 +45,12 @@ const updateBusinessSettings = async (
       input.kitchenTicketFooter === undefined
         ? currentSettings.kitchenTicketFooter
         : input.kitchenTicketFooter,
+    showLogoOnKitchenTickets:
+      input.showLogoOnKitchenTickets ??
+      currentSettings.showLogoOnKitchenTickets,
+
+    showLogoOnReceipts:
+      input.showLogoOnReceipts ?? currentSettings.showLogoOnReceipts,
     publicMenuDescription:
       input.publicMenuDescription === undefined
         ? currentSettings.publicMenuDescription
