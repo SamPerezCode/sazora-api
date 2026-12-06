@@ -51,6 +51,9 @@ const buildOrderPrebillPdf = (
     const title = receipt ? "COMPROBANTE DE VENTA" : "PRECUENTA";
 
     const stateLabel = receipt ? "PAGADO" : "PENDIENTE DE PAGO";
+    const receiptNumber = receipt
+      ? `C-${receipt.sale.id.padStart(6, "0")}`
+      : "";
     const width = (snapshot.paperWidth * 72) / 25.4;
     const margin = (4 * 72) / 25.4;
     const contentWidth = width - margin * 2;
@@ -79,7 +82,7 @@ const buildOrderPrebillPdf = (
     const document = new PDFDocument({
       autoFirstPage: false,
       info: {
-        Title: `${title} - orden ${snapshot.order.id}`,
+        Title: receipt ? `${title} ${receiptNumber}` : title,
         Author: snapshot.business.name,
         CreationDate: new Date(snapshot.issuedAt),
       },
@@ -133,28 +136,19 @@ const buildOrderPrebillPdf = (
       text(stateLabel, true, true);
 
       if (receipt) {
-        text(`Venta: #${receipt.sale.id}`);
+        text(`Comprobante N.º ${receiptNumber}`, true);
         text(`Atendido por: ${receipt.sale.soldBy}`);
-
-        const soldAt = new Intl.DateTimeFormat("es-CO", {
-          timeZone: snapshot.business.timezone,
-          dateStyle: "short",
-          timeStyle: "short",
-        }).format(new Date(receipt.sale.soldAt));
-
-        text(`Fecha de venta: ${soldAt}`);
       }
-      text(`Orden: #${snapshot.order.id}`);
-      text(`Documento: ${snapshot.id}`);
 
-      const issuedAt = new Intl.DateTimeFormat("es-CO", {
+      const documentDate = receipt ? receipt.sale.soldAt : snapshot.issuedAt;
+
+      const formattedDate = new Intl.DateTimeFormat("es-CO", {
         timeZone: snapshot.business.timezone,
         dateStyle: "short",
         timeStyle: "short",
-      }).format(new Date(snapshot.issuedAt));
+      }).format(new Date(documentDate));
 
-      text(`Emitida: ${issuedAt}`);
-      text(`Zona horaria: ${snapshot.business.timezone}`);
+      text(`Fecha: ${formattedDate}`);
       text(`Moneda: ${snapshot.business.currencyCode}`);
 
       const services = {
@@ -282,7 +276,8 @@ const buildOrderPrebillPdf = (
 
       const continuation: TextBlock = {
         kind: "text",
-        text: `${title} - ORDEN #${snapshot.order.id}\n` + stateLabel,
+        text:
+          `${title}${receiptNumber ? ` ${receiptNumber}` : ""}\n` + stateLabel,
         bold: true,
         centered: true,
       };

@@ -347,7 +347,7 @@ const createOrderPrebill = async (
 
     const snapshot: OrderPrebillSnapshot = {
       schemaVersion: 1,
-      templateVersion: 3,
+      templateVersion: 4,
       type: "PREBILL",
       id: input.idempotencyKey,
       issuedAt: new Date().toISOString(),

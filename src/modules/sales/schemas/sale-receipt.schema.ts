@@ -23,8 +23,7 @@ const saleReceiptQuerySchema = z
 
 const saleReceiptSnapshotSchema = orderPrebillSnapshotSchema.extend({
   type: z.literal("SALE_RECEIPT"),
-  templateVersion: z.literal(1),
-
+  templateVersion: z.union([z.literal(1), z.literal(2)]),
   order: orderPrebillSnapshotSchema.shape.order.extend({
     statusAtIssue: z.literal("CLOSED"),
   }),
