@@ -7,8 +7,7 @@ import type {
   RowDataPacket,
 } from "mysql2/promise";
 
-import sharp from "sharp";
-
+import { preparePrintLogo } from "../../../shared/images/prepare-print-logo";
 import { databasePool } from "../../../database/pool";
 import { AppError } from "../../../shared/errors/app-error";
 
@@ -143,20 +142,7 @@ const loadPrebillLogo = async (
   try {
     const source = await readFile(logoPath);
 
-    const png = await sharp(source, {
-      limitInputPixels: 20_000_000,
-    })
-      .flatten({ background: "#ffffff" })
-      .resize({
-        width: 576,
-        height: 160,
-        fit: "inside",
-        withoutEnlargement: true,
-      })
-      .grayscale()
-      .threshold(180)
-      .png()
-      .toBuffer();
+    const png = await preparePrintLogo(source);
 
     return png.toString("base64");
   } catch {
@@ -361,7 +347,7 @@ const createOrderPrebill = async (
 
     const snapshot: OrderPrebillSnapshot = {
       schemaVersion: 1,
-      templateVersion: 1,
+      templateVersion: 2,
       type: "PREBILL",
       id: input.idempotencyKey,
       issuedAt: new Date().toISOString(),

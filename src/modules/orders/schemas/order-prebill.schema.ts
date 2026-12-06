@@ -31,7 +31,7 @@ const orderPrebillPdfQuerySchema = z
 
 const orderPrebillSnapshotSchema = z.object({
   schemaVersion: z.literal(1),
-  templateVersion: z.literal(1),
+  templateVersion: z.union([z.literal(1), z.literal(2)]),
   type: z.literal("PREBILL"),
   id: documentIdSchema,
   issuedAt: z.string().datetime(),

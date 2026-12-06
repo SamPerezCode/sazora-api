@@ -18,21 +18,53 @@ const formatPrebillMoney = (value: string): string => {
   return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${fraction}`;
 };
 
+type TextBlock = Readonly<{
+  kind: "text";
+  text: string;
+  bold: boolean;
+  centered: boolean;
+}>;
+
+type LogoBlock = Readonly<{
+  kind: "logo";
+  image: Buffer;
+}>;
+
+type Block = TextBlock | LogoBlock;
+
+type PositionedBlock = Readonly<{
+  block: Block;
+  y: number;
+}>;
+
+interface PageLayout {
+  blocks: PositionedBlock[];
+  height: number;
+}
 const buildOrderPrebillPdf = (
   snapshot: OrderPrebillSnapshot,
 ): Promise<Buffer> =>
   new Promise<Buffer>((resolve, reject) => {
     const width = (snapshot.paperWidth * 72) / 25.4;
     const margin = (4 * 72) / 25.4;
+    const contentWidth = width - margin * 2;
+    const maximumHeight = (297 * 72) / 25.4;
+    const fontSize = snapshot.paperWidth === 58 ? 8 : 9;
+    const gap = 3;
+
+    const blocks: Block[] = [];
+
+    const text = (value: string, bold = false, centered = false): void => {
+      blocks.push({
+        kind: "text",
+        text: value,
+        bold,
+        centered,
+      });
+    };
 
     const document = new PDFDocument({
-      size: [width, (297 * 72) / 25.4],
-      margins: {
-        top: margin,
-        bottom: margin,
-        left: margin,
-        right: margin,
-      },
+      autoFirstPage: false,
       info: {
         Title: `Precuenta de orden ${snapshot.order.id}`,
         Author: snapshot.business.name,
@@ -40,8 +72,15 @@ const buildOrderPrebillPdf = (
       },
     });
 
+    const measure = new PDFDocument({
+      size: [width, maximumHeight],
+      margin,
+    });
+
+    // Este documento auxiliar solo mide el texto.
+    measure.resume();
+
     const chunks: Buffer[] = [];
-    const contentWidth = width - margin * 2;
 
     document.on("data", (chunk: Buffer) => {
       chunks.push(chunk);
@@ -53,56 +92,35 @@ const buildOrderPrebillPdf = (
       resolve(Buffer.concat(chunks));
     });
 
-    const write = (text: string, bold = false, centered = false): void => {
-      document
-        .font(bold ? "Helvetica-Bold" : "Helvetica")
-        .fontSize(snapshot.paperWidth === 58 ? 8 : 9)
-        .text(text, {
-          width: contentWidth,
-          align: centered ? "center" : "left",
-        })
-        .moveDown(0.35);
-    };
-
-    const writePageHeader = (): void => {
-      write("PRECUENTA", true, true);
-      write("PENDIENTE DE PAGO", true, true);
-    };
-
     try {
-      document.on("pageAdded", writePageHeader);
-
       if (snapshot.logoPngBase64) {
-        const logo = Buffer.from(snapshot.logoPngBase64, "base64");
-
-        document.image(logo, margin, document.y, {
-          fit: [contentWidth, 50],
-          align: "center",
+        blocks.push({
+          kind: "logo",
+          image: Buffer.from(snapshot.logoPngBase64, "base64"),
         });
-
-        document.y += 56;
       }
 
-      write(snapshot.business.name, true, true);
+      text(snapshot.business.name, true, true);
 
       if (snapshot.business.taxId) {
-        write(`Identificación: ${snapshot.business.taxId}`, false, true);
+        text(`Identificación: ${snapshot.business.taxId}`, false, true);
       }
 
-      write(snapshot.location.name, false, true);
+      text(snapshot.location.name, false, true);
 
       if (snapshot.location.address) {
-        write(snapshot.location.address, false, true);
+        text(snapshot.location.address, false, true);
       }
 
       if (snapshot.location.phone) {
-        write(`Teléfono: ${snapshot.location.phone}`, false, true);
+        text(`Teléfono: ${snapshot.location.phone}`, false, true);
       }
 
-      writePageHeader();
+      text("PRECUENTA", true, true);
+      text("PENDIENTE DE PAGO", true, true);
 
-      write(`Orden: #${snapshot.order.id}`);
-      write(`Documento: ${snapshot.id}`);
+      text(`Orden: #${snapshot.order.id}`);
+      text(`Documento: ${snapshot.id}`);
 
       const issuedAt = new Intl.DateTimeFormat("es-CO", {
         timeZone: snapshot.business.timezone,
@@ -110,67 +128,165 @@ const buildOrderPrebillPdf = (
         timeStyle: "short",
       }).format(new Date(snapshot.issuedAt));
 
-      write(`Emitida: ${issuedAt}`);
-      write(`Zona horaria: ${snapshot.business.timezone}`);
-      write(`Moneda: ${snapshot.business.currencyCode}`);
+      text(`Emitida: ${issuedAt}`);
+      text(`Zona horaria: ${snapshot.business.timezone}`);
+      text(`Moneda: ${snapshot.business.currencyCode}`);
 
-      const serviceLabels = {
+      const services = {
         TABLE: "Mesa",
         TAKEAWAY: "Para recoger",
         DELIVERY: "Domicilio",
       } as const;
 
-      write(`Servicio: ${serviceLabels[snapshot.order.serviceType]}`);
+      text(`Servicio: ${services[snapshot.order.serviceType]}`);
 
       if (snapshot.order.tableName) {
-        write(`Mesa: ${snapshot.order.tableName}`);
+        text(`Mesa: ${snapshot.order.tableName}`);
       }
 
       if (snapshot.order.customerName) {
-        write(`Cliente: ${snapshot.order.customerName}`);
+        text(`Cliente: ${snapshot.order.customerName}`);
       }
 
-      write("--------------------------------");
+      text("--------------------------------");
 
       for (const item of snapshot.items) {
-        write(item.productName, true);
+        text(item.productName, true);
 
-        write(
+        text(
           `${item.quantity} x ${formatPrebillMoney(item.unitPrice)}` +
             ` = ${formatPrebillMoney(item.lineTotal)}`,
         );
 
         if (item.taxName) {
-          write(
-            `${item.taxName}: ${item.taxRate}%` +
+          text(
+            `${item.taxName}: ${Number(item.taxRate)}%` +
               (item.priceIncludesTax ? " incluido" : ""),
           );
         }
-
-        document.moveDown(0.25);
       }
 
-      write("--------------------------------");
+      text("--------------------------------");
 
-      write(
+      text(
         `Base antes de impuestos: ` +
           formatPrebillMoney(snapshot.totals.netSubtotal),
       );
 
-      write(`Impuestos: ${formatPrebillMoney(snapshot.totals.taxTotal)}`);
+      text(`Impuestos: ${formatPrebillMoney(snapshot.totals.taxTotal)}`);
 
-      write(
+      text(
         `TOTAL PENDIENTE: ${formatPrebillMoney(snapshot.totals.total)}`,
         true,
       );
 
-      write("--------------------------------");
-      write("Documento informativo. No acredita un pago.");
-      write("Importes correspondientes al momento de emisión.");
-      write("Solicita una nueva precuenta si cambia la orden.");
+      text("--------------------------------");
+      text("Documento informativo. No acredita un pago.");
+      text("Importes correspondientes al momento de emisión.");
+      text("Solicita una nueva precuenta si cambia la orden.");
+
+      const heightOf = (block: Block): number => {
+        if (block.kind === "logo") {
+          return 50;
+        }
+
+        return measure
+          .font(block.bold ? "Helvetica-Bold" : "Helvetica")
+          .fontSize(fontSize)
+          .heightOfString(block.text, {
+            width: contentWidth,
+            lineGap: 0,
+            paragraphGap: 0,
+          });
+      };
+
+      const pages: PageLayout[] = [];
+
+      let page: PageLayout = {
+        blocks: [],
+        height: margin,
+      };
+
+      let y = margin;
+
+      const append = (block: Block, height: number): void => {
+        page.blocks.push({ block, y });
+        y += height + gap;
+        page.height = y + margin + 4;
+      };
+
+      const continuation: TextBlock = {
+        kind: "text",
+        text: `PRECUENTA - ORDEN #${snapshot.order.id}\n` + "PENDIENTE DE PAGO",
+        bold: true,
+        centered: true,
+      };
+
+      for (const block of blocks) {
+        const height = heightOf(block);
+
+        if (height + margin * 2 + gap + 4 > maximumHeight) {
+          throw new Error("Un bloque de la precuenta supera el alto de página");
+        }
+
+        if (y + height + gap + margin + 4 > maximumHeight) {
+          pages.push(page);
+
+          page = {
+            blocks: [],
+            height: margin,
+          };
+
+          y = margin;
+
+          append(continuation, heightOf(continuation));
+
+          if (y + height + gap + margin + 4 > maximumHeight) {
+            throw new Error("Un bloque no cabe después de la cabecera");
+          }
+        }
+
+        append(block, height);
+      }
+
+      pages.push(page);
+      measure.end();
+
+      for (const layout of pages) {
+        document.addPage({
+          size: [width, Math.max(80, layout.height)],
+          margins: {
+            top: margin,
+            bottom: margin,
+            left: margin,
+            right: margin,
+          },
+        });
+
+        for (const { block, y: blockY } of layout.blocks) {
+          if (block.kind === "logo") {
+            document.image(block.image, margin, blockY, {
+              fit: [contentWidth, 50],
+              align: "center",
+              valign: "center",
+            });
+          } else {
+            document
+              .font(block.bold ? "Helvetica-Bold" : "Helvetica")
+              .fontSize(fontSize)
+              .text(block.text, margin, blockY, {
+                width: contentWidth,
+                align: block.centered ? "center" : "left",
+                lineGap: 0,
+                paragraphGap: 0,
+              });
+          }
+        }
+      }
 
       document.end();
     } catch (error) {
+      measure.destroy();
       document.destroy();
 
       reject(
