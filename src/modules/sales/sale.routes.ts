@@ -12,6 +12,12 @@ import {
   voidSaleController,
 } from "./controllers/sale.controller";
 
+import {
+  createSaleReceiptController,
+  getSaleReceiptController,
+  getSaleReceiptPdfController,
+} from "./controllers/sale-receipt.controller";
+
 const saleRouter = Router();
 
 saleRouter.get(
@@ -61,6 +67,27 @@ saleRouter.get(
   authenticate,
   authorizePermissions("orders.read"),
   getSaleController,
+);
+
+saleRouter.post(
+  "/:saleId/receipt",
+  authenticate,
+  authorizePermissions("orders.manage"),
+  createSaleReceiptController,
+);
+
+saleRouter.get(
+  "/:saleId/receipt",
+  authenticate,
+  authorizePermissions("orders.read"),
+  getSaleReceiptController,
+);
+
+saleRouter.get(
+  "/:saleId/receipt/pdf",
+  authenticate,
+  authorizePermissions("orders.read"),
+  getSaleReceiptPdfController,
 );
 
 export { saleRouter };

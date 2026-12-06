@@ -6,6 +6,7 @@ import {
 } from "../../../shared/math/fixed-decimal";
 
 import type { OrderPrebillSnapshot } from "../schemas/order-prebill.schema";
+import type { SaleReceiptSnapshot } from "../../sales/schemas/sale-receipt.schema";
 
 const formatPrebillMoney = (value: string): string => {
   const rounded = scaledBigIntToDecimal(
@@ -42,9 +43,14 @@ interface PageLayout {
   height: number;
 }
 const buildOrderPrebillPdf = (
-  snapshot: OrderPrebillSnapshot,
+  snapshot: OrderPrebillSnapshot | SaleReceiptSnapshot,
 ): Promise<Buffer> =>
   new Promise<Buffer>((resolve, reject) => {
+    const receipt = snapshot.type === "SALE_RECEIPT" ? snapshot : null;
+
+    const title = receipt ? "COMPROBANTE DE VENTA" : "PRECUENTA";
+
+    const stateLabel = receipt ? "PAGADO" : "PENDIENTE DE PAGO";
     const width = (snapshot.paperWidth * 72) / 25.4;
     const margin = (4 * 72) / 25.4;
     const contentWidth = width - margin * 2;
@@ -73,7 +79,7 @@ const buildOrderPrebillPdf = (
     const document = new PDFDocument({
       autoFirstPage: false,
       info: {
-        Title: `Precuenta de orden ${snapshot.order.id}`,
+        Title: `${title} - orden ${snapshot.order.id}`,
         Author: snapshot.business.name,
         CreationDate: new Date(snapshot.issuedAt),
       },
@@ -123,9 +129,21 @@ const buildOrderPrebillPdf = (
         text(`Teléfono: ${snapshot.location.phone}`, false, true);
       }
 
-      text("PRECUENTA", true, true);
-      text("PENDIENTE DE PAGO", true, true);
+      text(title, true, true);
+      text(stateLabel, true, true);
 
+      if (receipt) {
+        text(`Venta: #${receipt.sale.id}`);
+        text(`Atendido por: ${receipt.sale.soldBy}`);
+
+        const soldAt = new Intl.DateTimeFormat("es-CO", {
+          timeZone: snapshot.business.timezone,
+          dateStyle: "short",
+          timeStyle: "short",
+        }).format(new Date(receipt.sale.soldAt));
+
+        text(`Fecha de venta: ${soldAt}`);
+      }
       text(`Orden: #${snapshot.order.id}`);
       text(`Documento: ${snapshot.id}`);
 
@@ -182,15 +200,55 @@ const buildOrderPrebillPdf = (
 
       text(`Impuestos: ${formatPrebillMoney(snapshot.totals.taxTotal)}`);
 
+      if (receipt) {
+        text(`Descuentos: ${formatPrebillMoney(receipt.totals.discountTotal)}`);
+
+        text(`Propina: ${formatPrebillMoney(receipt.totals.tipTotal)}`);
+      }
       text(
-        `TOTAL PENDIENTE: ${formatPrebillMoney(snapshot.totals.total)}`,
+        `${receipt ? "TOTAL" : "TOTAL PENDIENTE"}: ` +
+          formatPrebillMoney(snapshot.totals.total),
         true,
       );
 
       text("--------------------------------");
-      text("Documento informativo. No acredita un pago.");
-      text("Importes correspondientes al momento de emisión.");
-      text("Solicita una nueva precuenta si cambia la orden.");
+      if (receipt) {
+        text("PAGOS", true);
+
+        for (const payment of receipt.payments) {
+          text(
+            `${payment.paymentMethodName}: ` +
+              formatPrebillMoney(payment.amount),
+          );
+
+          if (payment.reference) {
+            text(`Referencia: ${payment.reference}`);
+          }
+
+          if (payment.paymentType === "CASH") {
+            text(
+              "Efectivo entregado: " +
+                formatPrebillMoney(payment.tenderedAmount),
+            );
+
+            text("Cambio: " + formatPrebillMoney(payment.changeAmount));
+          }
+        }
+
+        text("Total aplicado: " + formatPrebillMoney(receipt.totals.paidTotal));
+
+        text("Cambio total: " + formatPrebillMoney(receipt.totals.changeTotal));
+
+        text("Comprobante interno de Sazora.");
+
+        text(
+          "Documento original. Consulta devoluciones o anulaciones en Sazora.",
+        );
+      } else {
+        text("Documento informativo. No acredita un pago.");
+        text("Importes correspondientes al momento de emisión.");
+        text("Solicita una nueva precuenta si cambia la orden.");
+      }
 
       const heightOf = (block: Block): number => {
         if (block.kind === "logo") {
@@ -224,7 +282,7 @@ const buildOrderPrebillPdf = (
 
       const continuation: TextBlock = {
         kind: "text",
-        text: `PRECUENTA - ORDEN #${snapshot.order.id}\n` + "PENDIENTE DE PAGO",
+        text: `${title} - ORDEN #${snapshot.order.id}\n` + stateLabel,
         bold: true,
         centered: true,
       };
