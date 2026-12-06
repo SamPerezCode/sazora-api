@@ -15,6 +15,8 @@ type KitchenTicketPrintSnapshotItem = Readonly<{
 }>;
 
 type KitchenTicketPrintSnapshot = Readonly<{
+  templateVersion?: 1 | 2;
+  logoPngBase64?: string | null;
   businessId: string;
   businessName: string;
   kitchenTicketFooter: string | null;

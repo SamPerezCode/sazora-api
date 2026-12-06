@@ -14,9 +14,13 @@ import type {
   ReprintKitchenTicketInput,
 } from "../schemas/kitchen-ticket-print.schema";
 
+import { loadKitchenTicketLogo } from "../services/load-kitchen-ticket-logo.service";
+
 type KitchenTicketSnapshotRow = RowDataPacket & {
   businessId: string;
   businessName: string;
+  showLogoOnKitchenTickets: number;
+  logoUrl: string | null;
   kitchenTicketFooter: string | null;
   kitchenTicketId: string;
   orderId: string;
@@ -122,6 +126,7 @@ const mapKitchenTicketPrintRow = (
 const buildContentSnapshot = (
   rows: readonly KitchenTicketSnapshotRow[],
   generatedAt: Date,
+  logoPngBase64: string | null,
 ): KitchenTicketPrintSnapshot => {
   const ticket = rows[0];
 
@@ -130,6 +135,8 @@ const buildContentSnapshot = (
   }
 
   return {
+    templateVersion: 2,
+    logoPngBase64,
     businessId: ticket.businessId,
     businessName: ticket.businessName,
     kitchenTicketFooter: ticket.kitchenTicketFooter,
@@ -171,6 +178,8 @@ const createKitchenTicketPrint = async (
     SELECT
       CAST(kt.business_id AS CHAR) AS businessId,
       b.name AS businessName,
+      bs.show_logo_on_kitchen_tickets AS showLogoOnKitchenTickets,
+      bs.logo_url AS logoUrl,
       bs.kitchen_ticket_footer AS kitchenTicketFooter,
       CAST(kt.id AS CHAR) AS kitchenTicketId,
       CAST(kt.order_id AS CHAR) AS orderId,
@@ -273,8 +282,16 @@ const createKitchenTicketPrint = async (
 
     const createdAt = new Date();
     const reason = printType === "INITIAL" ? null : input.reason;
-    const contentSnapshot = buildContentSnapshot(snapshotRows, createdAt);
+    const logoPngBase64 = await loadKitchenTicketLogo(
+      Number(ticket.showLogoOnKitchenTickets) === 1,
+      ticket.logoUrl,
+    );
 
+    const contentSnapshot = buildContentSnapshot(
+      snapshotRows,
+      createdAt,
+      logoPngBase64,
+    );
     const [insertResult] = await connection.execute<ResultSetHeader>(
       `
         INSERT INTO kitchen_ticket_prints (
