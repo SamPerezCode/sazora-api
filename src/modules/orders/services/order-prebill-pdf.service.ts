@@ -50,8 +50,15 @@ const buildOrderPrebillPdf = (
     const contentWidth = width - margin * 2;
     const maximumHeight = (297 * 72) / 25.4;
     const fontSize = snapshot.paperWidth === 58 ? 8 : 9;
+
     const gap = 3;
 
+    const logoWidth = Math.min(
+      contentWidth,
+      ((snapshot.paperWidth === 80 ? 32 : 26) * 72) / 25.4,
+    );
+
+    const logoHeight = (12 * 72) / 25.4;
     const blocks: Block[] = [];
 
     const text = (value: string, bold = false, centered = false): void => {
@@ -187,7 +194,7 @@ const buildOrderPrebillPdf = (
 
       const heightOf = (block: Block): number => {
         if (block.kind === "logo") {
-          return 50;
+          return logoHeight;
         }
 
         return measure
@@ -265,8 +272,8 @@ const buildOrderPrebillPdf = (
 
         for (const { block, y: blockY } of layout.blocks) {
           if (block.kind === "logo") {
-            document.image(block.image, margin, blockY, {
-              fit: [contentWidth, 50],
+            document.image(block.image, (width - logoWidth) / 2, blockY, {
+              fit: [logoWidth, logoHeight],
               align: "center",
               valign: "center",
             });

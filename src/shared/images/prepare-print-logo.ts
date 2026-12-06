@@ -8,12 +8,6 @@ const preparePrintLogo = async (source: Buffer): Promise<Buffer> => {
   })
     .rotate()
     .flatten({ background: "#ffffff" })
-    .resize({
-      width: 576,
-      height: 160,
-      fit: "inside",
-      withoutEnlargement: true,
-    })
     .grayscale()
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -74,6 +68,13 @@ const preparePrintLogo = async (source: Buffer): Promise<Buffer> => {
       background: "#ffffff",
       threshold: 10,
     })
+    .resize({
+      width: 576,
+      height: 160,
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .threshold(180)
     .extend({
       top: 6,
       bottom: 6,
