@@ -503,10 +503,45 @@ const reprintKitchenTicket = async (
   }
 };
 
+const findKitchenTicketPrint = async (
+  businessId: string,
+  kitchenTicketId: string,
+  kitchenTicketPrintId: string,
+): Promise<KitchenTicketPrint | null> => {
+  const [rows] = await databasePool.execute<KitchenTicketPrintRow[]>(
+    `
+      SELECT
+        CAST(id AS CHAR) AS id,
+        CAST(business_id AS CHAR) AS businessId,
+        CAST(kitchen_ticket_id AS CHAR) AS kitchenTicketId,
+        CAST(printed_by_membership_id AS CHAR)
+          AS printedByMembershipId,
+        ticket_version AS ticketVersion,
+        print_type AS printType,
+        reason,
+        printer_name AS printerName,
+        content_snapshot AS contentSnapshot,
+        created_at AS createdAt
+      FROM kitchen_ticket_prints
+      WHERE
+        business_id = ?
+        AND kitchen_ticket_id = ?
+        AND id = ?
+      LIMIT 1
+    `,
+    [businessId, kitchenTicketId, kitchenTicketPrintId],
+  );
+
+  const row = rows[0];
+
+  return row ? mapKitchenTicketPrintRow(row) : null;
+};
+
 export {
   createKitchenTicketPrint,
   listKitchenTicketPrints,
   reprintKitchenTicket,
+  findKitchenTicketPrint,
 };
 
 export type {

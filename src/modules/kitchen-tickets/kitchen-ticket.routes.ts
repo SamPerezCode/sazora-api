@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import { authenticate } from "../auth/middlewares/authenticate.middleware";
 import { authorizePermissions } from "../auth/middlewares/authorize-permissions.middleware";
+import { getKitchenTicketPrintPdfController } from "./controllers/kitchen-ticket-print-pdf.controller";
 import {
   createKitchenTicketPrintController,
   listKitchenTicketPrintsController,
@@ -53,6 +54,12 @@ kitchenTicketRouter.patch(
   authenticate,
   authorizePermissions("kitchen.tickets.update"),
   updateKitchenTicketItemStatusController,
+);
+kitchenTicketRouter.get(
+  "/:kitchenTicketId/prints/:kitchenTicketPrintId/pdf",
+  authenticate,
+  authorizePermissions("kitchen.tickets.read"),
+  getKitchenTicketPrintPdfController,
 );
 
 export { kitchenTicketRouter };
