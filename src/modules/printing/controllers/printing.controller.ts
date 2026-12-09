@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import { AppError } from "../../../shared/errors/app-error";
 import {
+  printTriggerSchema,
+  printTriggerSettingsSchema,
   agentDestinationBindingSchema,
   bindDestinationSchema,
   claimPrintJobSchema,
@@ -21,6 +23,7 @@ import {
   resolveUnknownSchema,
 } from "../schemas/printing.schema";
 import * as service from "../services/printing.service";
+import * as triggers from "../services/print-trigger.service";
 
 const requireUser = (request: Parameters<RequestHandler>[0]) => {
   if (!request.auth)
@@ -41,6 +44,42 @@ const requireAgent = (request: Parameters<RequestHandler>[0]) => {
   return request.printAgent;
 };
 const jobParams = z.object({ jobId: printUuidSchema }).strict();
+
+const triggerSettingsController: RequestHandler = async (request, response) => {
+  const { locationId } = locationQuerySchema.parse(request.query);
+  response.json({
+    status: "success",
+    data: {
+      settings: await triggers.getTriggerSettings(
+        requireUser(request),
+        locationId,
+      ),
+    },
+  });
+};
+const saveTriggerSettingsController: RequestHandler = async (
+  request,
+  response,
+) => {
+  response.json({
+    status: "success",
+    data: {
+      settings: await triggers.saveTriggerSettings(
+        requireUser(request),
+        printTriggerSettingsSchema.parse(request.body),
+      ),
+    },
+  });
+};
+const triggerController: RequestHandler = async (request, response) => {
+  response.json({
+    status: "success",
+    data: await triggers.requestPrintTrigger(
+      requireUser(request),
+      printTriggerSchema.parse(request.body),
+    ),
+  });
+};
 const attemptParams = jobParams.extend({ attemptId: printUuidSchema }).strict();
 const reasonBody = z
   .object({ reason: z.string().trim().min(1).max(500) })
@@ -305,6 +344,9 @@ const reprintController: RequestHandler = async (request, response) => {
 };
 
 export {
+  triggerSettingsController,
+  saveTriggerSettingsController,
+  triggerController,
   agentBindingController,
   agentJobController,
   bindingController,

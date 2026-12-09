@@ -110,6 +110,32 @@ const createPrintJobSchema = z
   })
   .strict();
 
+const printTriggerSchema = z
+  .object({
+    trigger: z.enum(["KITCHEN_DOCUMENT", "PREBILL_PRINT", "PAID_SALE"]),
+    source: documentSourceSchema,
+    paperWidth: z.union([z.literal(58), z.literal(80)]),
+  })
+  .strict()
+  .refine(
+    (input) =>
+      (input.trigger === "KITCHEN_DOCUMENT" &&
+        input.source.type === "KITCHEN_TICKET_PRINT") ||
+      (input.trigger === "PREBILL_PRINT" && input.source.type === "PREBILL") ||
+      (input.trigger === "PAID_SALE" && input.source.type === "SALE_RECEIPT"),
+    { message: "El disparador no corresponde al tipo de documento" },
+  );
+
+const printTriggerSettingsSchema = z
+  .object({
+    locationId: databaseIdSchema,
+    kitchenAutoPrintEnabled: z.boolean(),
+    saleReceiptAutoPrintEnabled: z.boolean(),
+    kitchenPaperWidth: z.union([z.literal(58), z.literal(80)]),
+    saleReceiptPaperWidth: z.union([z.literal(58), z.literal(80)]),
+  })
+  .strict();
+
 const claimPrintJobSchema = z
   .object({
     claimRequestId: printUuidSchema,
@@ -226,6 +252,8 @@ const jobListQuerySchema = z
   .strict();
 
 export {
+  printTriggerSchema,
+  printTriggerSettingsSchema,
   agentDestinationBindingSchema,
   bindDestinationSchema,
   claimPrintJobSchema,

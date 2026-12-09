@@ -12,7 +12,7 @@ const printingRouter = Router();
 // Every response, including credentials/errors, is private and must not be cached.
 printingRouter.use((request, response, next) => {
   if (
-    /^\/(?:print-agent(?:s|-pairings)?|print-jobs|print-destination-bindings|print-configuration)(?:\/|$)/.test(
+    /^\/(?:print-agent(?:s|-pairings)?|print-jobs|print-destination-bindings|print-configuration|print-triggers|print-trigger-settings)(?:\/|$)/.test(
       request.path,
     )
   ) {
@@ -20,6 +20,25 @@ printingRouter.use((request, response, next) => {
   }
   next();
 });
+
+printingRouter.get(
+  "/print-trigger-settings",
+  authenticate,
+  authorizePermissions("print.jobs.read"),
+  controller.triggerSettingsController,
+);
+printingRouter.put(
+  "/print-trigger-settings",
+  authenticate,
+  authorizePermissions("print.settings.manage"),
+  controller.saveTriggerSettingsController,
+);
+printingRouter.post(
+  "/print-triggers",
+  authenticate,
+  authorizePermissions("print.jobs.create"),
+  controller.triggerController,
+);
 
 printingRouter.post(
   "/print-agent-pairings",

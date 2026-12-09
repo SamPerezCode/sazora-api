@@ -193,6 +193,15 @@ before(
         "utf8",
       ),
     );
+    await pool.query(
+      readFileSync(
+        path.join(
+          __dirname,
+          "../src/database/migrations/084_create_print_trigger_settings.sql",
+        ),
+        "utf8",
+      ),
+    );
     service = load("modules/printing/services/printing.service.ts");
     schema = load("modules/printing/schemas/printing.schema.ts");
     buildPdf = load(
@@ -442,6 +451,365 @@ const claimed = async (agent) => {
   const c = await claim(agent);
   return { data: ok(c.response), input: c.input };
 };
+
+const trigger = (
+  source,
+  kind = "PREBILL_PRINT",
+  paperWidth = 80,
+  user = "admin",
+) =>
+  api("POST", "/print-triggers", { trigger: kind, source, paperWidth }, user);
+const settings = (changes = {}) =>
+  api("PUT", "/print-trigger-settings", {
+    locationId: "1",
+    kitchenAutoPrintEnabled: false,
+    saleReceiptAutoPrintEnabled: false,
+    kitchenPaperWidth: 80,
+    saleReceiptPaperWidth: 80,
+    ...changes,
+  });
+
+test("final cancelled kitchen version emits a single MODIFICATION document and trigger; partial cancellation state is rejected", async () => {
+  const repository = load(
+    "modules/kitchen-tickets/repositories/kitchen-ticket-print.repository.ts",
+  );
+  const a = await enroll();
+  await printer(a, [area("1")]);
+  ok(await settings({ kitchenAutoPrintEnabled: true }));
+  await pool.query("UPDATE orders SET status='CANCELLED' WHERE id=23");
+  await pool.query("UPDATE kitchen_tickets SET current_version=3 WHERE id=19");
+  try {
+    assert.equal(
+      (
+        await repository.createKitchenTicketPrint("1", "1", "19", {
+          reason: "Cancellation",
+          printerName: null,
+        })
+      ).kind,
+      "ORDER_NOT_CONFIRMED",
+    );
+    await pool.query(
+      "UPDATE kitchen_ticket_items SET preparation_status='CANCELLED' WHERE id=31",
+    );
+    const recorded = await repository.createKitchenTicketPrint("1", "1", "19", {
+      reason: "Cancellation",
+      printerName: null,
+    });
+    assert.equal(recorded.kind, "CREATED");
+    assert.equal(recorded.print.printType, "MODIFICATION");
+    assert.equal(
+      recorded.print.contentSnapshot.items[0].preparationStatus,
+      "CANCELLED",
+    );
+    assert.equal(
+      (
+        await repository.createKitchenTicketPrint("1", "1", "19", {
+          reason: "Cancellation",
+          printerName: null,
+        })
+      ).kind,
+      "VERSION_ALREADY_PRINTED",
+    );
+    const source = {
+      type: "KITCHEN_TICKET_PRINT",
+      kitchenTicketId: "19",
+      kitchenTicketPrintId: recorded.print.id,
+    };
+    const first = ok(await trigger(source, "KITCHEN_DOCUMENT"));
+    assert.equal(first.outcome, "QUEUED");
+    assert.equal(
+      ok(await trigger(source, "KITCHEN_DOCUMENT")).job.jobId,
+      first.job.jobId,
+    );
+  } finally {
+    await pool.query("UPDATE orders SET status='CONFIRMED' WHERE id=23");
+    await pool.query(
+      "UPDATE kitchen_tickets SET current_version=2 WHERE id=19",
+    );
+    await pool.query(
+      "UPDATE kitchen_ticket_items SET preparation_status='READY' WHERE id=31",
+    );
+    ok(await settings());
+  }
+});
+
+test("UI trigger recovers a single initial job across concurrency, lost responses and legacy manual keys", async () => {
+  const a = await enroll();
+  await printer(a);
+  const d = await newPrebill();
+  const responses = await Promise.all(
+    Array.from({ length: 6 }, () => trigger(d.source)),
+  );
+  const results = responses.map((r) => ok(r));
+  assert.equal(results.filter((r) => r.created).length, 1);
+  assert.equal(new Set(results.map((r) => r.job.jobId)).size, 1);
+  assert.equal(new Set(results.map((r) => r.requestKey)).size, 1);
+  const initial = results[0].job.jobId;
+  ok(
+    await api("POST", `/print-jobs/${initial}/cancel`, {
+      reason: "Test cancellation",
+    }),
+  );
+  const replay = ok(await trigger(d.source));
+  assert.equal(replay.outcome, "EXISTING");
+  assert.equal(replay.job.state, "CANCELLED");
+  const manual = await newPrebill();
+  const old = ok(await create(manual.source), 201).job;
+  assert.equal(ok(await trigger(manual.source)).job.jobId, old.jobId);
+  const [[row]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM print_jobs WHERE agent_id=?",
+    [a.agentId],
+  );
+  assert.equal(row.total, 2);
+  rejects(await trigger(d.source, "PAID_SALE"), 400, "VALIDATION_ERROR");
+  rejects(
+    await trigger(d.source, "PREBILL_PRINT", 80, "limited"),
+    403,
+    "FORBIDDEN",
+  );
+});
+
+test("trigger settings opt in per location; screen-only/nonprinting modes never enqueue", async () => {
+  const initial = ok(
+    await api("GET", "/print-trigger-settings?locationId=1"),
+  ).settings;
+  assert.equal(initial.kitchenAutoPrintEnabled, false);
+  assert.equal(initial.saleReceiptAutoPrintEnabled, false);
+  const a = await enroll();
+  await printer(a, [area("1")]);
+  const d = await newKitchen();
+  assert.equal(
+    ok(await trigger(d.source, "KITCHEN_DOCUMENT")).outcome,
+    "SKIPPED",
+  );
+  ok(await settings({ kitchenAutoPrintEnabled: true }));
+  await pool.query("UPDATE orders SET kitchen_workflow_mode=NULL WHERE id=23");
+  try {
+    assert.equal(
+      ok(await trigger(d.source, "KITCHEN_DOCUMENT")).issue.code,
+      "PRINT_KITCHEN_MODE_NOT_PRINTABLE",
+    );
+  } finally {
+    await pool.query(
+      "UPDATE orders SET kitchen_workflow_mode='PRINT_AND_SCREEN' WHERE id=23",
+    );
+  }
+  const other = ok(
+    await api(
+      "GET",
+      "/print-trigger-settings?locationId=2",
+      undefined,
+      "otherLocation",
+    ),
+  ).settings;
+  assert.equal(other.kitchenAutoPrintEnabled, false);
+  rejects(
+    await api("GET", "/print-trigger-settings?locationId=2"),
+    403,
+    "LOCATION_ACCESS_DENIED",
+  );
+  const j = ok(await trigger(d.source, "KITCHEN_DOCUMENT"));
+  assert.equal(j.outcome, "QUEUED");
+  ok(await settings());
+  assert.equal(
+    ok(await trigger(d.source, "KITCHEN_DOCUMENT")).job.jobId,
+    j.job.jobId,
+  );
+});
+
+test("trigger failures remain print-only: unassigned/inactive/incompatible printers, then safe retry without commercial writes", async () => {
+  const a = await enroll();
+  const p = await printer(a, []);
+  const d = await newPrebill();
+  ok(
+    await api("DELETE", "/print-destination-bindings", {
+      locationId: "1",
+      destination: customer,
+    }),
+  );
+  assert.equal(
+    ok(await trigger(d.source)).issue.code,
+    "PRINT_DESTINATION_UNASSIGNED",
+  );
+  ok(
+    await api("PUT", "/print-destination-bindings", {
+      locationId: "1",
+      destination: customer,
+      printerId: p,
+    }),
+  );
+  await pool.query("UPDATE print_printers SET is_active=FALSE WHERE id=?", [p]);
+  assert.equal(
+    ok(await trigger(d.source)).issue.code,
+    "PRINT_PRINTER_UNAVAILABLE",
+  );
+  await pool.query(
+    "UPDATE print_printers SET is_active=TRUE,profile=JSON_SET(profile,'$.acceptedPdfWidthsMm',JSON_ARRAY(58)) WHERE id=?",
+    [p],
+  );
+  assert.equal(
+    ok(await trigger(d.source)).issue.code,
+    "PRINT_PROFILE_MISMATCH",
+  );
+  await pool.query("UPDATE print_printers SET profile=? WHERE id=?", [
+    JSON.stringify(profile),
+    p,
+  ]);
+  const original = printingRepo.event;
+  printingRepo.event = async (...args) => {
+    if (args[2] === "JOB_CREATED") throw new Error("Controlled queue failure");
+    return original(...args);
+  };
+  try {
+    assert.equal((await trigger(d.source)).status, 500);
+  } finally {
+    printingRepo.event = original;
+  }
+  const [[commercial]] = await pool.query(
+    "SELECT (SELECT COUNT(*) FROM orders) AS orders,(SELECT COUNT(*) FROM sales) AS sales",
+  );
+  assert.equal(commercial.orders, 3);
+  assert.equal(commercial.sales, 1);
+  const [[jobs]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM print_jobs WHERE agent_id=?",
+    [a.agentId],
+  );
+  assert.equal(jobs.total, 0);
+  const recovered = ok(await trigger(d.source));
+  assert.equal(recovered.outcome, "QUEUED");
+  assert.equal(ok(await trigger(d.source)).job.jobId, recovered.job.jobId);
+});
+
+test("kitchen trigger routes original INITIAL/MODIFICATION snapshots, refuses stale versions and explicit documentary copies", async () => {
+  ok(await settings({ kitchenAutoPrintEnabled: true }));
+  const a = await enroll();
+  const p = await printer(a, [customer, area("1")]);
+  const p2 = await printer(a, [area("2")]);
+  const barra = await newKitchen("1"),
+    cocina = await newKitchen("2");
+  const one = ok(await trigger(barra.source, "KITCHEN_DOCUMENT"));
+  const two = ok(await trigger(cocina.source, "KITCHEN_DOCUMENT"));
+  assert.equal(one.job.printerId, p);
+  assert.equal(two.job.printerId, p2);
+  assert.deepEqual(two.job.destination, area("2"));
+  const precuenta = ok(await trigger((await newPrebill()).source));
+  assert.equal(precuenta.job.printerId, p);
+  const claims = await Promise.all([claim(a), claim(a), claim(a)]);
+  assert.equal(claims.filter((c) => ok(c.response).job !== null).length, 2);
+  const stale = await newKitchen();
+  await pool.query(
+    "UPDATE kitchen_ticket_prints SET ticket_version=1 WHERE id=?",
+    [stale.source.kitchenTicketPrintId],
+  );
+  assert.equal(
+    ok(await trigger(stale.source, "KITCHEN_DOCUMENT")).issue.code,
+    "PRINT_KITCHEN_VERSION_STALE",
+  );
+  await pool.query(
+    "UPDATE kitchen_ticket_prints SET print_type='REPRINT' WHERE id=?",
+    [stale.source.kitchenTicketPrintId],
+  );
+  assert.equal(
+    ok(await trigger(stale.source, "KITCHEN_DOCUMENT")).issue.code,
+    "PRINT_TRIGGER_REPRINT_REQUIRED",
+  );
+  const cancelled = await newKitchen();
+  cancelled.snapshot.items[0].preparationStatus = "CANCELLED";
+  await pool.query(
+    "UPDATE kitchen_ticket_prints SET content_snapshot=? WHERE id=?",
+    [JSON.stringify(cancelled.snapshot), cancelled.source.kitchenTicketPrintId],
+  );
+  assert.equal(
+    ok(await trigger(cancelled.source, "KITCHEN_DOCUMENT")).outcome,
+    "QUEUED",
+  );
+  ok(await settings());
+});
+
+test("paid-sale trigger requires persisted completed sale, full payment and closed consumed order; never prints pending/refused payment", async () => {
+  const a = await enroll();
+  await printer(a);
+  const d = await newPrebill(),
+    id = randomUUID();
+  const snapshot = {
+    ...d.snapshot,
+    id,
+    type: "SALE_RECEIPT",
+    templateVersion: 2,
+    order: { ...d.snapshot.order, statusAtIssue: "CLOSED" },
+    sale: { id: "17", soldAt: new Date().toISOString(), soldBy: "Test" },
+    totals: {
+      ...d.snapshot.totals,
+      discountTotal: "0",
+      tipTotal: "0",
+      paidTotal: "2160",
+      changeTotal: "0",
+    },
+    payments: [],
+  };
+  await pool.execute("INSERT INTO sale_receipts VALUES (?,1,17,?,?)", [
+    id,
+    JSON.stringify(snapshot),
+    d.pdf,
+  ]);
+  const source = { type: "SALE_RECEIPT", saleId: "17", receiptId: id };
+  assert.equal(ok(await trigger(source, "PAID_SALE")).outcome, "SKIPPED");
+  ok(await settings({ saleReceiptAutoPrintEnabled: true }));
+  assert.equal(
+    ok(await trigger(source, "PAID_SALE")).issue.code,
+    "PRINT_SALE_NOT_PAID",
+  );
+  await pool.query(
+    "UPDATE orders SET status='CLOSED',payment_status='CONSUMED' WHERE id=23",
+  );
+  try {
+    await pool.query("UPDATE sales SET paid_total=1000 WHERE id=17");
+    assert.equal(
+      ok(await trigger(source, "PAID_SALE")).issue.code,
+      "PRINT_SALE_NOT_PAID",
+    );
+    await pool.query(
+      "UPDATE sales SET paid_total=2160,status='VOIDED' WHERE id=17",
+    );
+    assert.equal(
+      ok(await trigger(source, "PAID_SALE")).issue.code,
+      "PRINT_SALE_NOT_PAID",
+    );
+    await pool.query("UPDATE sales SET status='COMPLETED' WHERE id=17");
+    const receipt = ok(await trigger(source, "PAID_SALE"));
+    assert.equal(receipt.outcome, "QUEUED");
+    assert.equal(
+      ok(await trigger(source, "PAID_SALE")).job.jobId,
+      receipt.job.jobId,
+    );
+    const copy = await newPrebill(58),
+      otherId = randomUUID();
+    const narrow = { ...snapshot, id: otherId, paperWidth: 58 };
+    await pool.execute("INSERT INTO sale_receipts VALUES (?,1,17,?,?)", [
+      otherId,
+      JSON.stringify(narrow),
+      copy.pdf,
+    ]);
+    assert.equal(
+      ok(
+        await trigger(
+          { type: "SALE_RECEIPT", saleId: "17", receiptId: otherId },
+          "PAID_SALE",
+          58,
+        ),
+      ).issue.code,
+      "PRINT_TRIGGER_WIDTH_MISMATCH",
+    );
+  } finally {
+    await pool.query(
+      "UPDATE orders SET status='CONFIRMED',payment_status='VERIFIED' WHERE id=23",
+    );
+    await pool.query(
+      "UPDATE sales SET status='COMPLETED',paid_total=2160 WHERE id=17",
+    );
+    ok(await settings());
+  }
+});
 
 const deviceBinding = (agent, destination, printerId, expectedPrinterId) =>
   api(
@@ -838,7 +1206,7 @@ test("migration adds independent tables and grants print permissions without cha
   const [migrations] = await pool.query(
     "SELECT migration_number FROM schema_migrations",
   );
-  assert.equal(migrations[0].migration_number, 83);
+  assert.deepEqual(migrations.map((x) => x.migration_number).sort(), [83, 84]);
   const [permissions] = await pool.query(
     "SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id JOIN roles r ON r.id=rp.role_id WHERE r.code='ADMIN'",
   );

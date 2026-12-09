@@ -37,7 +37,10 @@ import type {
   reprintJobSchema,
   resolveUnknownSchema,
 } from "../schemas/printing.schema";
-import { preparePrintArtifact } from "./printing-document.service";
+import {
+  preparePrintArtifact,
+  printSourceKey,
+} from "./printing-document.service";
 
 const LEASE_SECONDS = 120;
 const hash = (value: string | Buffer): string =>
@@ -689,6 +692,7 @@ const assertDocumentPermission = (
 const createPrintJob = async (
   auth: AuthenticatedSession,
   input: z.infer<typeof createPrintJobSchema>,
+  beforeCreate?: (scope: PrintScope, db: Executor) => Promise<void>,
 ) => {
   assertDocumentPermission(auth, input.source.type === "KITCHEN_TICKET_PRINT");
   const requestHash = printRequestHash(input);
@@ -745,6 +749,7 @@ const createPrintJob = async (
           "PRINT_JOB_REPRINT_REQUIRED",
           "El documento ya tiene un trabajo; consulta su resultado o solicita reimpresión explícita",
         );
+      if (beforeCreate) await beforeCreate(context, db);
       const binding = (await repo.bindings(context, db)).find(
         (b) => b.destinationKey === destinationKey(input.destination),
       );
@@ -815,6 +820,46 @@ const createPrintJob = async (
         "PRINT_JOB_KEY_CONFLICT",
         "La clave, el documento o su trabajo ya existen; consulta antes de reintentar",
       );
+    throw error;
+  }
+};
+
+// For UI-owned triggers only: recover the SAME initial job, even if originally
+// created with a manual key. Never resets its state or changes its routing.
+const ensureInitialPrintJob = async (
+  auth: AuthenticatedSession,
+  input: z.infer<typeof createPrintJobSchema>,
+  beforeCreate?: (scope: PrintScope, db: Executor) => Promise<void>,
+) => {
+  assertDocumentPermission(auth, input.source.type === "KITCHEN_TICKET_PRINT");
+  const context = await findPrintSourceContext(auth.businessId, input.source);
+  await assertLocationAccess(auth, context.locationId);
+  const initialKey = hash(
+    `${context.locationId}:${printSourceKey(input.source, input.paperWidth)}:${destinationKey(input.destination)}`,
+  );
+  const existing = await repo.initialJob(
+    auth.businessId,
+    initialKey,
+    repo.pool,
+  );
+  if (existing) return { created: false, job: await manifest(existing) };
+  if (beforeCreate) await beforeCreate(context, repo.pool);
+  try {
+    return await createPrintJob(auth, input, beforeCreate);
+  } catch (error) {
+    if (
+      error instanceof AppError &&
+      ["PRINT_JOB_REPRINT_REQUIRED", "PRINT_JOB_KEY_CONFLICT"].includes(
+        error.code,
+      )
+    ) {
+      const recovered = await repo.initialJob(
+        auth.businessId,
+        initialKey,
+        repo.pool,
+      );
+      if (recovered) return { created: false, job: await manifest(recovered) };
+    }
     throw error;
   }
 };
@@ -1426,6 +1471,8 @@ const cancelPrintJob = async (
 };
 
 export {
+  assertLocationAccess,
+  ensureInitialPrintJob,
   configureAgentDestination,
   agentPrintJob,
   authenticatePrintCredential,

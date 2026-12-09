@@ -38,3 +38,25 @@ INSERT INTO preparation_area_locations VALUES (1,1,1),(1,2,1),(1,3,1),(1,2,2),(2
 INSERT INTO orders VALUES (23,1,1),(24,1,2),(25,2,3);
 INSERT INTO sales VALUES (17,1,1,23);
 INSERT INTO kitchen_tickets VALUES (19,1,23,1),(20,1,23,2);
+
+-- Fields used by trigger admission; no commercial schema/data is touched outside this private fixture.
+ALTER TABLE orders ADD COLUMN status VARCHAR(30) DEFAULT 'CONFIRMED',
+ ADD COLUMN payment_status VARCHAR(30) DEFAULT 'VERIFIED',
+ ADD COLUMN kitchen_workflow_mode VARCHAR(30) DEFAULT 'PRINT_AND_SCREEN';
+ALTER TABLE sales ADD COLUMN status VARCHAR(30) DEFAULT 'COMPLETED',
+ ADD COLUMN total DECIMAL(20,6) DEFAULT 2160, ADD COLUMN paid_total DECIMAL(20,6) DEFAULT 2160;
+ALTER TABLE kitchen_tickets ADD COLUMN current_version INT DEFAULT 2;
+
+-- Minimal real kitchen documentary repository context for final cancellation tests.
+ALTER TABLE businesses ADD COLUMN name VARCHAR(120) DEFAULT 'Fictional';
+ALTER TABLE orders ADD COLUMN service_type VARCHAR(30) DEFAULT 'TABLE',
+ ADD COLUMN restaurant_table_id BIGINT UNSIGNED NULL, ADD COLUMN notes VARCHAR(500) NULL;
+ALTER TABLE kitchen_ticket_prints MODIFY COLUMN id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT;
+ALTER TABLE kitchen_ticket_prints AUTO_INCREMENT=100000;
+CREATE TABLE business_settings (business_id BIGINT UNSIGNED PRIMARY KEY,show_logo_on_kitchen_tickets BOOLEAN DEFAULT FALSE,logo_url VARCHAR(255) NULL,kitchen_ticket_footer VARCHAR(255) NULL);
+INSERT INTO business_settings (business_id) VALUES (1),(2);
+CREATE TABLE restaurant_tables (id BIGINT UNSIGNED,business_id BIGINT UNSIGNED,code VARCHAR(30),name VARCHAR(120));
+CREATE TABLE order_items (id BIGINT UNSIGNED PRIMARY KEY,business_id BIGINT UNSIGNED,product_name VARCHAR(120),fulfillment_mode VARCHAR(40),quantity INT,notes VARCHAR(500) NULL);
+INSERT INTO order_items VALUES (38,1,'Agua F11','READY_TO_SERVE',1,NULL);
+CREATE TABLE kitchen_ticket_items (id BIGINT UNSIGNED PRIMARY KEY,business_id BIGINT UNSIGNED,kitchen_ticket_id BIGINT UNSIGNED,order_item_id BIGINT UNSIGNED,preparation_status VARCHAR(40),created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3));
+INSERT INTO kitchen_ticket_items (id,business_id,kitchen_ticket_id,order_item_id,preparation_status) VALUES (31,1,19,38,'READY');

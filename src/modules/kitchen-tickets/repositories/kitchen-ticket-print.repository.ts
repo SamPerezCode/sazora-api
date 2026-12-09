@@ -239,7 +239,13 @@ const createKitchenTicketPrint = async (
       };
     }
 
-    if (ticket.orderStatus !== "CONFIRMED") {
+    // A completed cancellation is itself a MODIFICATION document, never a new
+    // preparation request. All persisted kitchen lines must already be cancelled.
+    const finalCancellation =
+      ticket.orderStatus === "CANCELLED" &&
+      ticket.ticketVersion > 1 &&
+      snapshotRows.every((row) => row.preparationStatus === "CANCELLED");
+    if (ticket.orderStatus !== "CONFIRMED" && !finalCancellation) {
       await connection.rollback();
 
       return {

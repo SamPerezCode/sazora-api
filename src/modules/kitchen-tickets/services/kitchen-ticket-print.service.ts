@@ -36,7 +36,7 @@ const registerKitchenTicketPrint = async (
 
     case "ORDER_NOT_CONFIRMED":
       throw new AppError(
-        "Solo se puede imprimir la versión actual de una orden confirmada",
+        "Solo se puede documentar la versión de una orden confirmada o su cancelación final completa",
         409,
         "ORDER_NOT_CONFIRMED",
       );
