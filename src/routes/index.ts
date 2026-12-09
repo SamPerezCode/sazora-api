@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { printingRouter } from "../modules/printing/printing.routes";
 
 import { authRouter } from "../modules/auth/auth.routes";
 import { businessSettingsRouter } from "../modules/business-settings/business-settings.routes";
@@ -41,6 +42,7 @@ import {
 } from "../modules/public-order-requests/public-order-request.routes";
 
 const apiRouter = Router();
+apiRouter.use(printingRouter);
 
 apiRouter.use("/health", healthRouter);
 apiRouter.use("/auth", authRouter);
