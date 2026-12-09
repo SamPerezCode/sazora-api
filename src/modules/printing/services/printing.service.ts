@@ -24,6 +24,7 @@ import { findPrintSourceContext } from "../repositories/printing-document.reposi
 import { printingRepository as repo } from "../repositories/printing.repository";
 import type { Executor } from "../repositories/printing.repository";
 import type {
+  agentDestinationBindingSchema,
   bindDestinationSchema,
   claimPrintJobSchema,
   createPairingSchema,
@@ -591,6 +592,90 @@ const unbindDestination = async (
   });
   return { unbound: true };
 };
+
+const configureAgentDestination = async (
+  agent: PrintAgent,
+  input: z.infer<typeof agentDestinationBindingSchema>,
+) =>
+  repo.withScope(agent, async (db) => {
+    await assertActiveAgent(agent, db);
+    await assertDestination(agent, input.destination, db);
+    const key = destinationKey(input.destination);
+    const current = (await repo.bindings(agent, db)).find(
+      (b) => b.destinationKey === key,
+    );
+    const previous = current
+      ? await repo.printer(agent, current.printerId, db)
+      : null;
+    if (current && previous?.agentId !== agent.id)
+      fail(
+        "PRINT_DESTINATION_OWNER_CONFLICT",
+        "El destino está asignado a otro agente; un administrador debe resolverlo",
+      );
+    const target =
+      input.printerId === null
+        ? null
+        : await repo.printer(agent, input.printerId, db);
+    if (input.printerId !== null && target?.agentId !== agent.id)
+      fail(
+        "PRINT_PRINTER_NOT_FOUND",
+        "La impresora no pertenece a este agente y sede",
+        404,
+      );
+    if (target && !target.isActive)
+      fail("PRINT_PRINTER_UNAVAILABLE", "La impresora no está activa");
+    const currentId = current?.printerId ?? null;
+    const response = (changed: boolean) => ({
+      changed,
+      businessId: agent.businessId,
+      locationId: agent.locationId,
+      destination: input.destination,
+      printerId: input.printerId,
+    });
+    // Lost-response replay is safe, even when the original expected value is now stale.
+    if (currentId === input.printerId) return response(false);
+    if (currentId !== input.expectedPrinterId)
+      fail(
+        "PRINT_DESTINATION_BINDING_CONFLICT",
+        "La asignación cambió; actualiza el contexto antes de guardar",
+      );
+    for (const printer of [previous, target]) {
+      if (!printer) continue;
+      if (printer.activeJobId !== null)
+        fail(
+          "PRINT_PRINTER_BUSY",
+          "Resuelve el trabajo activo o incierto antes de cambiar destinos",
+        );
+      if (await repo.printerHasPendingJobs(agent, printer.id, db))
+        fail(
+          "PRINT_PRINTER_PENDING_JOBS",
+          "Resuelve los trabajos pendientes de la impresora antes de cambiar destinos",
+        );
+    }
+    if (target) {
+      await repo.bind(db, {
+        businessId: agent.businessId,
+        locationId: agent.locationId,
+        destinationKey: key,
+        destination: input.destination,
+        printerId: target.id,
+      });
+    } else {
+      await repo.unbind(db, agent, key);
+    }
+    await repo.event(
+      db,
+      agent,
+      "AGENT_DESTINATION_CONFIGURED",
+      {
+        destination: input.destination,
+        previousPrinterId: currentId,
+        printerId: input.printerId,
+      },
+      { agentId: agent.id },
+    );
+    return response(true);
+  });
 
 const assertDocumentPermission = (
   auth: AuthenticatedSession,
@@ -1341,6 +1426,7 @@ const cancelPrintJob = async (
 };
 
 export {
+  configureAgentDestination,
   agentPrintJob,
   authenticatePrintCredential,
   bindDestination,

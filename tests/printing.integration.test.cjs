@@ -118,8 +118,12 @@ const load = (() => {
   };
 })();
 
+let enrollmentClient = 0;
 const api = async (method, route, body, credential = "admin") => {
   const headers = {};
+  // Each fictional installation has its own client IP; keep the production limiter intact.
+  if (route === "/print-agents/enroll")
+    headers["X-Forwarded-For"] = `192.0.2.${++enrollmentClient}`;
   if (credential) headers.Authorization = `Bearer ${credential}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch(base + route, {
@@ -201,6 +205,7 @@ before(
       "modules/printing/repositories/printing.repository.ts",
     ).printingRepository;
     const app = express();
+    app.set("trust proxy", "loopback");
     app.use(express.json());
     app.use("/api", load("modules/printing/printing.routes.ts").printingRouter);
     app.use((error, _request, response, _next) => {
@@ -437,6 +442,235 @@ const claimed = async (agent) => {
   const c = await claim(agent);
   return { data: ok(c.response), input: c.input };
 };
+
+const deviceBinding = (agent, destination, printerId, expectedPrinterId) =>
+  api(
+    "PUT",
+    "/print-agent/destination-bindings",
+    { destination, printerId, expectedPrinterId },
+    agent.deviceCredential,
+  );
+
+test("device destination assignment: own printers, shared destinations, optimistic concurrency and safe replay", async () => {
+  const a = await enroll();
+  const p = await printer(a, []),
+    q = await printer(a, []);
+  for (const destination of [customer, area("1")])
+    ok(
+      await api("DELETE", "/print-destination-bindings", {
+        locationId: "1",
+        destination,
+      }),
+    );
+  const first = ok(await deviceBinding(a, customer, p, null));
+  assert.deepEqual(first, {
+    changed: true,
+    businessId: "1",
+    locationId: "1",
+    destination: customer,
+    printerId: p,
+  });
+  assert.equal(ok(await deviceBinding(a, customer, p, null)).changed, false);
+  assert.equal(ok(await deviceBinding(a, area("1"), p, null)).changed, true);
+  rejects(
+    await deviceBinding(a, customer, q, null),
+    409,
+    "PRINT_DESTINATION_BINDING_CONFLICT",
+  );
+  assert.equal(ok(await deviceBinding(a, customer, q, p)).changed, true);
+  assert.equal(ok(await deviceBinding(a, customer, null, q)).changed, true);
+  assert.equal(ok(await deviceBinding(a, customer, null, q)).changed, false);
+  const [[events]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM print_events WHERE agent_id=? AND event_type='AGENT_DESTINATION_CONFIGURED'",
+    [a.agentId],
+  );
+  assert.equal(events.total, 4);
+  const [[jobs]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM print_jobs WHERE agent_id=?",
+    [a.agentId],
+  );
+  assert.equal(jobs.total, 0);
+});
+
+test("device destination assignment rejects cross-scope printers, inactive areas and user tokens", async () => {
+  const a = await enroll(),
+    b = await enroll(),
+    other = await enroll("otherLocation", "2");
+  const p = await printer(a, []),
+    foreign = await printer(b, []),
+    remote = await printer(other, [], "otherLocation");
+  rejects(
+    await deviceBinding(a, customer, foreign, null),
+    404,
+    "PRINT_PRINTER_NOT_FOUND",
+  );
+  rejects(
+    await deviceBinding(a, customer, remote, null),
+    404,
+    "PRINT_PRINTER_NOT_FOUND",
+  );
+  rejects(
+    await deviceBinding(a, area("3"), p, null),
+    409,
+    "PRINT_DESTINATION_UNAVAILABLE",
+  );
+  rejects(
+    await deviceBinding(a, area("4"), p, null),
+    409,
+    "PRINT_DESTINATION_UNAVAILABLE",
+  );
+  rejects(
+    await api(
+      "PUT",
+      "/print-agent/destination-bindings",
+      { destination: customer, printerId: p, expectedPrinterId: null },
+      "admin",
+    ),
+    401,
+    "PRINT_AGENT_CREDENTIAL_INVALID",
+  );
+  rejects(
+    await api(
+      "PUT",
+      "/print-agent/destination-bindings",
+      {
+        destination: customer,
+        printerId: p,
+        expectedPrinterId: null,
+        locationId: "2",
+      },
+      a.deviceCredential,
+    ),
+    400,
+    "VALIDATION_ERROR",
+  );
+  rejects(
+    await api(
+      "PUT",
+      "/print-agent/destination-bindings",
+      { destination: customer, printerId: p },
+      a.deviceCredential,
+    ),
+    400,
+    "VALIDATION_ERROR",
+  );
+  await pool.query("UPDATE print_printers SET is_active=FALSE WHERE id=?", [p]);
+  rejects(
+    await deviceBinding(a, customer, p, null),
+    409,
+    "PRINT_PRINTER_UNAVAILABLE",
+  );
+  ok(
+    await api("POST", `/print-agents/${a.agentId}/revoke`, { locationId: "1" }),
+  );
+  rejects(
+    await deviceBinding(a, customer, null, null),
+    401,
+    "PRINT_AGENT_CREDENTIAL_INVALID",
+  );
+});
+
+test("competing agents cannot overwrite or remove another agent destination", async () => {
+  const a = await enroll(),
+    b = await enroll();
+  const p = await printer(a, []),
+    q = await printer(b, []);
+  ok(
+    await api("DELETE", "/print-destination-bindings", {
+      locationId: "1",
+      destination: area("2"),
+    }),
+  );
+  const responses = await Promise.all([
+    deviceBinding(a, area("2"), p, null),
+    deviceBinding(b, area("2"), q, null),
+  ]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+  const winner =
+    responses[0].status === 200
+      ? { a, printer: p, loser: b }
+      : { a: b, printer: q, loser: a };
+  rejects(
+    await deviceBinding(winner.loser, area("2"), null, winner.printer),
+    409,
+    "PRINT_DESTINATION_OWNER_CONFLICT",
+  );
+  const context = ok(
+    await api(
+      "GET",
+      "/print-agent/context",
+      undefined,
+      winner.a.deviceCredential,
+    ),
+  );
+  assert.equal(
+    context.bindings.find((x) => x.destination.preparationAreaId === "2")
+      .printerId,
+    winner.printer,
+  );
+});
+
+test("device configuration respects pending and active printer locks and rolls audit failure back", async () => {
+  const a = await enroll();
+  const p = await printer(a, [customer]),
+    q = await printer(a, []);
+  ok(await create((await newPrebill()).source), 201);
+  assert.equal(ok(await deviceBinding(a, customer, p, null)).changed, false);
+  rejects(
+    await deviceBinding(a, customer, null, p),
+    409,
+    "PRINT_PRINTER_PENDING_JOBS",
+  );
+  rejects(
+    await deviceBinding(a, customer, q, p),
+    409,
+    "PRINT_PRINTER_PENDING_JOBS",
+  );
+  ok(
+    await api("DELETE", "/print-destination-bindings", {
+      locationId: "1",
+      destination: area("1"),
+    }),
+  );
+  rejects(
+    await deviceBinding(a, area("1"), p, null),
+    409,
+    "PRINT_PRINTER_PENDING_JOBS",
+  );
+  const c = await claimed(a);
+  rejects(await deviceBinding(a, customer, null, p), 409, "PRINT_PRINTER_BUSY");
+  ok(await receive(a, c));
+  ok(await start(a, c));
+  ok(await report(a, c, result("OUTCOME_UNKNOWN")));
+  rejects(await deviceBinding(a, customer, q, p), 409, "PRINT_PRINTER_BUSY");
+  ok(
+    await api("POST", `/print-jobs/${c.data.job.jobId}/resolve`, {
+      decision: "CONFIRM_NOT_PRINTED",
+      executionStopped: true,
+      reason: "Stopped test execution",
+    }),
+  );
+  const original = printingRepo.event;
+  printingRepo.event = async (...args) => {
+    if (args[2] === "AGENT_DESTINATION_CONFIGURED")
+      throw new Error("Controlled binding audit failure");
+    return original(...args);
+  };
+  try {
+    assert.equal((await deviceBinding(a, customer, q, p)).status, 500);
+  } finally {
+    printingRepo.event = original;
+  }
+  const context = ok(
+    await api("GET", "/print-agent/context", undefined, a.deviceCredential),
+  );
+  assert.equal(
+    context.bindings.find((x) => x.destination.kind === "CUSTOMER_DOCUMENTS")
+      .printerId,
+    p,
+  );
+  assert.equal(ok(await deviceBinding(a, customer, q, p)).changed, true);
+});
 
 test("inactive area does not block another printer and failed routing cannot be retried until repaired", async () => {
   const a = await enroll();

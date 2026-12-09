@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { AppError } from "../../../shared/errors/app-error";
 import {
+  agentDestinationBindingSchema,
   bindDestinationSchema,
   claimPrintJobSchema,
   createPairingSchema,
@@ -87,6 +88,16 @@ const contextController: RequestHandler = async (request, response) => {
   response.json({
     status: "success",
     data: await service.getPrintingContext(requireAgent(request)),
+  });
+};
+
+const agentBindingController: RequestHandler = async (request, response) => {
+  response.json({
+    status: "success",
+    data: await service.configureAgentDestination(
+      requireAgent(request),
+      agentDestinationBindingSchema.parse(request.body),
+    ),
   });
 };
 const heartbeatController: RequestHandler = async (request, response) => {
@@ -294,6 +305,7 @@ const reprintController: RequestHandler = async (request, response) => {
 };
 
 export {
+  agentBindingController,
   agentJobController,
   bindingController,
   cancelController,

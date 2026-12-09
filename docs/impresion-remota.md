@@ -134,7 +134,8 @@ solo está validada con 72, registrar `[72]`: los documentos 80 serán rechazado
 409 hasta definir una variante compatible explícita, sin sustituir originales.
 No aplicar escalado, recorte ni compensación vertical silenciosamente.
 
-Asignar destinos con sesión administrativa:
+También se pueden asignar destinos con sesión administrativa (alternativa al
+endpoint de dispositivo explicado a continuación):
 
 ```http
 PUT /api/print-destination-bindings
@@ -155,6 +156,94 @@ explícita y no se imprime en Caja por defecto.
 `DELETE /api/print-destination-bindings`, body `{locationId,destination}`, elimina
 una asignación. Cambiar asignación solo afecta trabajos futuros: cada trabajo
 conserva su agente, impresora y configuración originales.
+
+### Configuración desde el agente, sin sesión personal
+
+Implementado en la actualización posterior a 083; **requiere desplegar esa
+actualización, sin otra migración**. La credencial obtenida por emparejamiento
+autoriza al dispositivo a configurar destinos dentro de su propia sede.
+
+```http
+PUT /api/print-agent/destination-bindings
+Authorization: Bearer <deviceCredential>
+Content-Type: application/json
+
+{
+  "destination":{"kind":"PREPARATION_AREA","preparationAreaId":"1"},
+  "printerId":"<UUID de impresora propia>",
+  "expectedPrinterId":null
+}
+```
+
+`expectedPrinterId` es obligatorio: null si el destino está libre; UUID de la
+asignación anterior si se cambia/quita. Obtenerlo de `/print-agent/context`.
+Para Caja usar `destination:{"kind":"CUSTOMER_DOCUMENTS"}`. No se aceptan
+`businessId`, `locationId`, `agentId` ni arrays: la sede procede exclusivamente de
+la credencial. Cada solicitud cambia un destino de forma atómica.
+
+Para desasignar, misma ruta/método:
+
+```json
+{
+  "destination": { "kind": "PREPARATION_AREA", "preparationAreaId": "1" },
+  "printerId": null,
+  "expectedPrinterId": "<UUID actualmente asignado>"
+}
+```
+
+Respuesta HTTP 200:
+
+```json
+{
+  "status": "success",
+  "data": {
+    "changed": true,
+    "businessId": "1",
+    "locationId": "1",
+    "destination": { "kind": "PREPARATION_AREA", "preparationAreaId": "1" },
+    "printerId": null
+  }
+}
+```
+
+Al asignar, `printerId` contiene el UUID seleccionado. Repetir una operación que
+ya tiene el resultado deseado devuelve `changed:false`, sin otro evento ni escritura
+de configuración; esto permite recuperar una respuesta perdida con el mismo body.
+No requiere `idempotencyKey`. No crea trabajos ni reenvía los existentes.
+
+Se valida agente activo, sede activa, área activa y asociada a esa sede, propiedad
+de impresora actual y de destino, y que la nueva impresora esté activa. Un destino
+de otro agente no puede tomarse ni quitarse: debe resolverlo el administrador.
+Varias áreas/Caja pueden compartir printerId; el destino sigue siendo único por sede.
+
+Antes de una modificación real se comprueban tanto la impresora anterior como la
+nueva. Se bloquea si cualquiera tiene `activeJobId` o trabajos QUEUED, RESERVED,
+DISPATCH_AUTHORIZED u OUTCOME_UNKNOWN, incluso de otro destino que comparta esa
+impresora. Una repetición sin cambios sí se admite durante esos trabajos.
+El valor anterior se comprueba bajo el mismo bloqueo transaccional por sede que
+usan creación de trabajos, reservas y configuración. Asignación y evento
+`AGENT_DESTINATION_CONFIGURED` (agente, destino, impresora anterior/nueva) se guardan
+en la misma transacción; si falla auditoría se revierte la configuración.
+
+Errores con formato `{status:"error",code,message}`:
+
+| HTTP    | Código                             | Acción                                                            |
+| ------- | ---------------------------------- | ----------------------------------------------------------------- |
+| 400     | VALIDATION_ERROR                   | Corregir body; incluye `errors:[{field,message}]`.                |
+| 401     | PRINT_AGENT_CREDENTIAL_INVALID     | Credencial ausente, incorrecta o revocada; JWT personal no sirve. |
+| 403/409 | PRINT_LOCATION_UNAVAILABLE         | Sede inactiva/no disponible.                                      |
+| 404     | PRINT_PRINTER_NOT_FOUND            | UUID inexistente o impresora de otra sede/agente/negocio.         |
+| 409     | PRINT_DESTINATION_UNAVAILABLE      | Área inexistente, inactiva o ajena a la sede.                     |
+| 409     | PRINT_DESTINATION_OWNER_CONFLICT   | El destino pertenece a otro agente; intervención administrativa.  |
+| 409     | PRINT_DESTINATION_BINDING_CONFLICT | Cambió respecto de expectedPrinterId; refrescar contexto.         |
+| 409     | PRINT_PRINTER_UNAVAILABLE          | Nueva impresora inactiva.                                         |
+| 409     | PRINT_PRINTER_BUSY                 | Hay trabajo activo o incierto.                                    |
+| 409     | PRINT_PRINTER_PENDING_JOBS         | Hay trabajos pendientes en alguna impresora afectada.             |
+| 500     | INTERNAL_SERVER_ERROR              | Consultar contexto antes de reintentar; se conserva atomicidad.   |
+
+No hay toma forzada, transferencia de propiedad ni aplicación parcial de listas.
+Para limpiar un destino de área inactiva se requiere la ruta administrativa; el
+dispositivo solo modifica destinos activos, como establece su autorización.
 
 ## 3. Crear un trabajo desde Sazora
 

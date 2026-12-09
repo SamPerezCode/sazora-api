@@ -23,7 +23,19 @@ PDF originales, cálculos comerciales, generadores, frontend ni base de producci
 
 3. Registra varias impresoras mediante PUT /api/print-agent/printers/:printerId.
    Persistir UUID estable por cola y enviar nombre, localQueueName, profile, isActive.
-   El administrador asigna destinos con PUT /api/print-destination-bindings.
+   El agente puede asignar/desasignar sus destinos con su credencial mediante
+   PUT /api/print-agent/destination-bindings. Body estricto:
+   {destination,printerId,expectedPrinterId}. Para asignar desde vacío usar
+   expectedPrinterId:null; para cambiar o quitar, enviar el printerId anterior.
+   printerId:null desasigna. No enviar businessId/locationId. Obtén el valor anterior
+   de GET /api/print-agent/context. La ruta administrativa previa sigue disponible.
+   200 data:{changed,businessId,locationId,destination,printerId}; changed:false
+   indica repetición sin cambios. Con 409 refrescar contexto, no sobrescribir.
+   PRINT_DESTINATION_OWNER_CONFLICT requiere intervención administrativa: no se
+   puede tomar ni quitar un destino de otro agente. PRINT_PRINTER_BUSY o
+   PRINT_PRINTER_PENDING_JOBS requieren resolver los trabajos antes de cambiar.
+   Guardar configuración nunca crea ni reenvía impresiones. Esta ruta requiere
+   desplegar la actualización posterior a 083; no requiere otra migración.
    Caja y Barra pueden apuntar al MISMO printerId: un bloqueo por impresora física,
    no un bloqueo distinto por área. Cocina puede usar otra impresora simultáneamente.
    No registrar el mismo hardware con dos agentes o nombres de cola alternos. Sin

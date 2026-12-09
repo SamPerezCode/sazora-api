@@ -68,6 +68,11 @@ printingRouter.post(
   controller.heartbeatController,
 );
 printingRouter.put(
+  "/print-agent/destination-bindings",
+  authenticatePrintAgent,
+  controller.agentBindingController,
+);
+printingRouter.put(
   "/print-agent/printers/:printerId",
   authenticatePrintAgent,
   controller.printerController,

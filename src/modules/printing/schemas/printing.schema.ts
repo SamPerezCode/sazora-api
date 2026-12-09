@@ -92,6 +92,15 @@ const bindDestinationSchema = z
   })
   .strict();
 
+// Scope comes only from the authenticated device. Expected value prevents stale edits.
+const agentDestinationBindingSchema = z
+  .object({
+    destination: destinationSchema,
+    printerId: printUuidSchema.nullable(),
+    expectedPrinterId: printUuidSchema.nullable(),
+  })
+  .strict();
+
 const createPrintJobSchema = z
   .object({
     idempotencyKey: printUuidSchema,
@@ -217,6 +226,7 @@ const jobListQuerySchema = z
   .strict();
 
 export {
+  agentDestinationBindingSchema,
   bindDestinationSchema,
   claimPrintJobSchema,
   createPairingSchema,
