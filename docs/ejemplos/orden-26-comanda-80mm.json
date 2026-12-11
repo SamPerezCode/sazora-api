@@ -1,0 +1,9 @@
+{
+  "trigger": "KITCHEN_DOCUMENT",
+  "source": {
+    "type": "KITCHEN_TICKET_PRINT",
+    "kitchenTicketId": "22",
+    "kitchenTicketPrintId": "21"
+  },
+  "paperWidth": 80
+}
