@@ -1,6 +1,7 @@
 import type { RowDataPacket } from "mysql2/promise";
 
 import { databasePool } from "../../../database/pool";
+import { getProductAvailabilityByLocation } from "../../products/services/product-availability.service";
 import type {
   PublicBusinessProfile,
   PublicMenu,
@@ -207,6 +208,26 @@ const findPublicMenuByBusinessSlug = async (
     [businessRow.businessId],
   );
 
+  const availableProductsByLocation = new Map(
+    await Promise.all(
+      locationRows.map(async (location) => {
+        const products = await getProductAvailabilityByLocation(
+          businessRow.businessId,
+          location.id,
+        );
+
+        return [
+          location.id,
+          new Set(
+            products
+              .filter((product) => product.isAvailable)
+              .map((product) => product.productId),
+          ),
+        ] as const;
+      }),
+    ),
+  );
+
   const categoryMap = new Map<string, MutablePublicMenuCategory>();
 
   for (const row of itemRows) {
@@ -225,8 +246,11 @@ const findPublicMenuByBusinessSlug = async (
       categoryMap.set(row.categoryId, category);
     }
 
-    const availableLocationIds = parseLocationIds(row.availableLocationIds);
-
+    const availableLocationIds = parseLocationIds(
+      row.availableLocationIds,
+    ).filter((locationId) =>
+      availableProductsByLocation.get(locationId)?.has(row.productId),
+    );
     category.products.push({
       id: row.productId,
       name: row.productName,
