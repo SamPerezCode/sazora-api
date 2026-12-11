@@ -239,6 +239,7 @@ const recordOrderPayment = async (
   businessId: string,
   orderId: string,
   data: RecordOrderPaymentData,
+  onRecorded?: (db: PoolConnection, batch: OrderPaymentBatch) => Promise<void>,
 ): Promise<RecordOrderPaymentResult> => {
   const connection = await databasePool.getConnection();
 
@@ -300,11 +301,6 @@ const recordOrderPayment = async (
       return { kind: "TABLE_ORDER_NOT_PREPAID" };
     }
 
-    if (order.status !== "OPEN") {
-      await connection.rollback();
-      return { kind: "ORDER_NOT_OPEN" };
-    }
-
     const existingBatch = await findOrderPaymentBatchWithConnection(
       connection,
       businessId,
@@ -312,9 +308,9 @@ const recordOrderPayment = async (
     );
 
     if (existingBatch) {
-      await connection.rollback();
-
       if (existingBatch.idempotencyKey === data.idempotencyKey) {
+        if (onRecorded) await onRecorded(connection, existingBatch);
+        await connection.commit();
         return {
           kind: "RECORDED",
           created: false,
@@ -322,7 +318,13 @@ const recordOrderPayment = async (
         };
       }
 
+      await connection.rollback();
       return { kind: "ORDER_ALREADY_PAID" };
+    }
+
+    if (order.status !== "OPEN") {
+      await connection.rollback();
+      return { kind: "ORDER_NOT_OPEN" };
     }
 
     const [idempotencyRows] = await connection.execute<OrderPaymentBatchRow[]>(
@@ -608,6 +610,7 @@ const recordOrderPayment = async (
       throw new Error("No fue posible recuperar el pago anticipado");
     }
 
+    if (onRecorded) await onRecorded(connection, paymentBatch);
     await connection.commit();
 
     return {

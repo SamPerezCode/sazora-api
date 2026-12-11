@@ -1,4 +1,8 @@
-import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import type {
+  PoolConnection,
+  ResultSetHeader,
+  RowDataPacket,
+} from "mysql2/promise";
 
 import { databasePool } from "../../../database/pool";
 import type { OrderServiceType, OrderStatus } from "../../orders/order.types";
@@ -167,11 +171,12 @@ const createKitchenTicketPrint = async (
   membershipId: string,
   kitchenTicketId: string,
   input: CreateKitchenTicketPrintInput,
+  externalConnection?: PoolConnection,
 ): Promise<CreateKitchenTicketPrintResult> => {
-  const connection = await databasePool.getConnection();
+  const connection = externalConnection ?? (await databasePool.getConnection());
 
   try {
-    await connection.beginTransaction();
+    if (!externalConnection) await connection.beginTransaction();
 
     const [snapshotRows] = await connection.execute<KitchenTicketSnapshotRow[]>(
       `
@@ -232,7 +237,7 @@ const createKitchenTicketPrint = async (
     const ticket = snapshotRows[0];
 
     if (!ticket) {
-      await connection.rollback();
+      if (!externalConnection) await connection.rollback();
 
       return {
         kind: "TICKET_NOT_FOUND",
@@ -246,7 +251,7 @@ const createKitchenTicketPrint = async (
       ticket.ticketVersion > 1 &&
       snapshotRows.every((row) => row.preparationStatus === "CANCELLED");
     if (ticket.orderStatus !== "CONFIRMED" && !finalCancellation) {
-      await connection.rollback();
+      if (!externalConnection) await connection.rollback();
 
       return {
         kind: "ORDER_NOT_CONFIRMED",
@@ -268,7 +273,7 @@ const createKitchenTicketPrint = async (
     );
 
     if (existingPrintRows[0]) {
-      await connection.rollback();
+      if (!externalConnection) await connection.rollback();
 
       return {
         kind: "VERSION_ALREADY_PRINTED",
@@ -279,7 +284,7 @@ const createKitchenTicketPrint = async (
       ticket.ticketVersion === 1 ? "INITIAL" : "MODIFICATION";
 
     if (printType === "MODIFICATION" && input.reason === null) {
-      await connection.rollback();
+      if (!externalConnection) await connection.rollback();
 
       return {
         kind: "REASON_REQUIRED",
@@ -326,7 +331,7 @@ const createKitchenTicketPrint = async (
       ],
     );
 
-    await connection.commit();
+    if (!externalConnection) await connection.commit();
 
     return {
       kind: "CREATED",
@@ -344,10 +349,10 @@ const createKitchenTicketPrint = async (
       },
     };
   } catch (error) {
-    await connection.rollback();
+    if (!externalConnection) await connection.rollback();
     throw error;
   } finally {
-    connection.release();
+    if (!externalConnection) connection.release();
   }
 };
 

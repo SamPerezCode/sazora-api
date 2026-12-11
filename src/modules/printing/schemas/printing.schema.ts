@@ -22,6 +22,14 @@ const destinationSchema = z.discriminatedUnion("kind", [
 const documentSourceSchema = z.discriminatedUnion("type", [
   z
     .object({
+      type: z.literal("ADVANCE_PAYMENT_RECEIPT"),
+      orderId: databaseIdSchema,
+      paymentBatchId: databaseIdSchema,
+      receiptId: printUuidSchema,
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal("PREBILL"),
       orderId: databaseIdSchema,
       prebillId: printUuidSchema,
@@ -112,7 +120,12 @@ const createPrintJobSchema = z
 
 const printTriggerSchema = z
   .object({
-    trigger: z.enum(["KITCHEN_DOCUMENT", "PREBILL_PRINT", "PAID_SALE"]),
+    trigger: z.enum([
+      "KITCHEN_DOCUMENT",
+      "PREBILL_PRINT",
+      "PAID_SALE",
+      "ADVANCE_PAYMENT",
+    ]),
     source: documentSourceSchema,
     paperWidth: z.union([z.literal(58), z.literal(80)]),
   })
@@ -122,7 +135,9 @@ const printTriggerSchema = z
       (input.trigger === "KITCHEN_DOCUMENT" &&
         input.source.type === "KITCHEN_TICKET_PRINT") ||
       (input.trigger === "PREBILL_PRINT" && input.source.type === "PREBILL") ||
-      (input.trigger === "PAID_SALE" && input.source.type === "SALE_RECEIPT"),
+      (input.trigger === "PAID_SALE" && input.source.type === "SALE_RECEIPT") ||
+      (input.trigger === "ADVANCE_PAYMENT" &&
+        input.source.type === "ADVANCE_PAYMENT_RECEIPT"),
     { message: "El disparador no corresponde al tipo de documento" },
   );
 

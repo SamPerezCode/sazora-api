@@ -4,6 +4,7 @@ import { AppError } from "../../../shared/errors/app-error";
 import { findKitchenTicketPrint } from "../../kitchen-tickets/repositories/kitchen-ticket-print.repository";
 import { buildKitchenTicketPrintPdf } from "../../kitchen-tickets/services/kitchen-ticket-print-pdf.service";
 import { orderPrebillSnapshotSchema } from "../../orders/schemas/order-prebill.schema";
+import { advanceReceiptSnapshotSchema } from "../../order-payments/schemas/advance-payment.schema";
 import { saleReceiptSnapshotSchema } from "../../sales/schemas/sale-receipt.schema";
 import type { PrintArtifact, PrintDocumentSource } from "../printing.types";
 import { readStoredPrintPdf } from "../repositories/printing-document.repository";
@@ -14,6 +15,8 @@ const printSourceKey = (
   source: PrintDocumentSource,
   width: 58 | 80,
 ): string => {
+  if (source.type === "ADVANCE_PAYMENT_RECEIPT")
+    return `ADVANCE_PAYMENT_RECEIPT:${source.receiptId}:${width}`;
   if (source.type === "PREBILL") return `PREBILL:${source.prebillId}:${width}`;
   if (source.type === "SALE_RECEIPT")
     return `SALE_RECEIPT:${source.receiptId}:${width}`;
@@ -54,11 +57,17 @@ const preparePrintArtifact = async (
     sourceSchemaVersion = null;
     sourceTemplateVersion = print.contentSnapshot.templateVersion ?? null;
   } else {
-    const stored = await readStoredPrintPdf(context.businessId, source);
+    const stored = await readStoredPrintPdf(
+      context.businessId,
+      source,
+      paperWidth,
+    );
     const snapshot =
       source.type === "PREBILL"
         ? orderPrebillSnapshotSchema.parse(stored.snapshot)
-        : saleReceiptSnapshotSchema.parse(stored.snapshot);
+        : source.type === "ADVANCE_PAYMENT_RECEIPT"
+          ? advanceReceiptSnapshotSchema.parse(stored.snapshot)
+          : saleReceiptSnapshotSchema.parse(stored.snapshot);
     if (snapshot.paperWidth !== paperWidth)
       throw new AppError(
         "El ancho solicitado no coincide con el PDF emitido",
@@ -71,6 +80,9 @@ const preparePrintArtifact = async (
       snapshot.order.id !== context.orderId ||
       snapshot.id !==
         (source.type === "PREBILL" ? source.prebillId : source.receiptId) ||
+      (source.type === "ADVANCE_PAYMENT_RECEIPT" &&
+        (!("paymentBatchId" in snapshot) ||
+          snapshot.paymentBatchId !== source.paymentBatchId)) ||
       (source.type === "SALE_RECEIPT" &&
         (!("sale" in snapshot) || snapshot.sale.id !== source.saleId))
     ) {

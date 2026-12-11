@@ -202,6 +202,18 @@ before(
         "utf8",
       ),
     );
+    await pool.query(
+      "CREATE TABLE order_payment_batches (id BIGINT UNSIGNED PRIMARY KEY,business_id BIGINT UNSIGNED,order_id BIGINT UNSIGNED,sale_id BIGINT UNSIGNED,status VARCHAR(30),UNIQUE(business_id,id))",
+    );
+    await pool.query(
+      readFileSync(
+        path.join(
+          __dirname,
+          "../src/database/migrations/085_create_advance_payment_receipts.sql",
+        ),
+        "utf8",
+      ),
+    );
     service = load("modules/printing/services/printing.service.ts");
     schema = load("modules/printing/schemas/printing.schema.ts");
     buildPdf = load(
@@ -1206,7 +1218,10 @@ test("migration adds independent tables and grants print permissions without cha
   const [migrations] = await pool.query(
     "SELECT migration_number FROM schema_migrations",
   );
-  assert.deepEqual(migrations.map((x) => x.migration_number).sort(), [83, 84]);
+  assert.deepEqual(
+    migrations.map((x) => x.migration_number).sort(),
+    [83, 84, 85],
+  );
   const [permissions] = await pool.query(
     "SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id JOIN roles r ON r.id=rp.role_id WHERE r.code='ADMIN'",
   );

@@ -73,6 +73,23 @@ const readPrintTriggerState = async (
       currentVersion: null,
       paid: 0,
     };
+  if (source.type === "ADVANCE_PAYMENT_RECEIPT") {
+    const [rows] = await db.execute<(RowDataPacket & TriggerState)[]>(
+      `SELECT NULL AS workflowMode,NULL AS printType,NULL AS ticketVersion,NULL AS currentVersion,
+      (b.status='VERIFIED' AND o.payment_status='VERIFIED' AND o.status IN ('OPEN','CONFIRMED','DELIVERED')) AS paid
+      FROM order_advance_receipts d JOIN order_payment_batches b ON b.business_id=d.business_id AND b.id=d.payment_batch_id
+      JOIN orders o ON o.business_id=d.business_id AND o.id=d.order_id
+      WHERE d.business_id=? AND d.location_id=? AND d.id=? AND d.order_id=? AND b.id=?`,
+      [
+        scope.businessId,
+        scope.locationId,
+        source.receiptId,
+        source.orderId,
+        source.paymentBatchId,
+      ],
+    );
+    return rows[0] ?? null;
+  }
   const kitchen = source.type === "KITCHEN_TICKET_PRINT";
   const [rows] = await db.execute<(RowDataPacket & TriggerState)[]>(
     kitchen

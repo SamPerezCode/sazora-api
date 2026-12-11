@@ -20,8 +20,14 @@ const confirmOrder = async (
   businessId: string,
   membershipId: string,
   orderId: string,
+  onConfirmed?: Parameters<typeof confirmOrderRecord>[3],
 ): Promise<ConfirmOrderOutput> => {
-  const result = await confirmOrderRecord(businessId, membershipId, orderId);
+  const result = await confirmOrderRecord(
+    businessId,
+    membershipId,
+    orderId,
+    onConfirmed,
+  );
 
   switch (result.kind) {
     case "CONFIRMED": {

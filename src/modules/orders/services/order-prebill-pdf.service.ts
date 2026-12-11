@@ -6,6 +6,7 @@ import {
 } from "../../../shared/math/fixed-decimal";
 
 import type { OrderPrebillSnapshot } from "../schemas/order-prebill.schema";
+import type { AdvanceReceiptSnapshot } from "../../order-payments/schemas/advance-payment.schema";
 import type { SaleReceiptSnapshot } from "../../sales/schemas/sale-receipt.schema";
 
 const formatPrebillMoney = (value: string): string => {
@@ -43,17 +44,28 @@ interface PageLayout {
   height: number;
 }
 const buildOrderPrebillPdf = (
-  snapshot: OrderPrebillSnapshot | SaleReceiptSnapshot,
+  snapshot: OrderPrebillSnapshot | SaleReceiptSnapshot | AdvanceReceiptSnapshot,
 ): Promise<Buffer> =>
   new Promise<Buffer>((resolve, reject) => {
-    const receipt = snapshot.type === "SALE_RECEIPT" ? snapshot : null;
+    const advance =
+      snapshot.type === "ADVANCE_PAYMENT_RECEIPT" ? snapshot : null;
+    const receipt =
+      snapshot.type === "SALE_RECEIPT" || advance
+        ? (snapshot as SaleReceiptSnapshot | AdvanceReceiptSnapshot)
+        : null;
 
-    const title = receipt ? "COMPROBANTE DE VENTA" : "PRECUENTA";
+    const title = advance
+      ? "COMPROBANTE DE PAGO ANTICIPADO"
+      : receipt
+        ? "COMPROBANTE DE VENTA"
+        : "PRECUENTA";
 
     const stateLabel = receipt ? "PAGADO" : "PENDIENTE DE PAGO";
-    const receiptNumber = receipt
-      ? `C-${receipt.sale.id.padStart(6, "0")}`
-      : "";
+    const receiptNumber = advance
+      ? `A-${advance.paymentBatchId.padStart(6, "0")}`
+      : snapshot.type === "SALE_RECEIPT"
+        ? `C-${snapshot.sale.id.padStart(6, "0")}`
+        : "";
     const width = (snapshot.paperWidth * 72) / 25.4;
     const margin = (4 * 72) / 25.4;
     const contentWidth = width - margin * 2;
@@ -137,10 +149,14 @@ const buildOrderPrebillPdf = (
 
       if (receipt) {
         text(`Comprobante N.º ${receiptNumber}`, true);
-        text(`Atendido por: ${receipt.sale.soldBy}`);
+        if (snapshot.type === "SALE_RECEIPT")
+          text(`Atendido por: ${snapshot.sale.soldBy}`);
       }
 
-      const documentDate = receipt ? receipt.sale.soldAt : snapshot.issuedAt;
+      const documentDate =
+        snapshot.type === "SALE_RECEIPT"
+          ? snapshot.sale.soldAt
+          : snapshot.issuedAt;
 
       const formattedDate = new Intl.DateTimeFormat("es-CO", {
         timeZone: snapshot.business.timezone,
@@ -167,6 +183,15 @@ const buildOrderPrebillPdf = (
         text(`Cliente: ${snapshot.order.customerName}`);
       }
 
+      if (advance) {
+        text(`Pedido N.º ${advance.order.id}`);
+        if (advance.order.customerPhone)
+          text(`Contacto: ${advance.order.customerPhone}`);
+        if (advance.order.deliveryAddress)
+          text(`Dirección de entrega: ${advance.order.deliveryAddress}`);
+        text("Pago anticipado verificado. No cobrar nuevamente.");
+        text("No es una factura electrónica.");
+      }
       text("--------------------------------");
 
       for (const item of snapshot.items) {

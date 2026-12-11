@@ -1,4 +1,8 @@
-import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import type {
+  PoolConnection,
+  ResultSetHeader,
+  RowDataPacket,
+} from "mysql2/promise";
 
 import { databasePool } from "../../../database/pool";
 import type { ProductFulfillmentMode } from "../../products/product.types";
@@ -96,6 +100,11 @@ const confirmOrder = async (
   businessId: string,
   membershipId: string,
   orderId: string,
+  onConfirmed?: (
+    db: PoolConnection,
+    tickets: readonly CreatedKitchenTicket[],
+    workflow: KitchenWorkflowMode,
+  ) => Promise<void>,
 ): Promise<ConfirmOrderResult> => {
   const connection = await databasePool.getConnection();
 
@@ -459,6 +468,8 @@ const confirmOrder = async (
       [businessId, orderId, membershipId],
     );
 
+    if (onConfirmed)
+      await onConfirmed(connection, kitchenTickets, workflowMode);
     await connection.commit();
 
     return {

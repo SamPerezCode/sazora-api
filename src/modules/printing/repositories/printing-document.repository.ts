@@ -21,6 +21,17 @@ const findPrintSourceContext = async (
       JOIN orders o ON o.business_id=d.business_id AND o.id=d.order_id
       WHERE d.business_id=? AND d.id=? AND d.order_id=?`;
     values = [businessId, source.prebillId, source.orderId];
+  } else if (source.type === "ADVANCE_PAYMENT_RECEIPT") {
+    sql = `SELECT CAST(d.business_id AS CHAR) AS businessId,CAST(d.location_id AS CHAR) AS locationId,
+      CAST(d.order_id AS CHAR) AS orderId,NULL AS preparationAreaId FROM order_advance_receipts d
+      JOIN order_payment_batches b ON b.business_id=d.business_id AND b.id=d.payment_batch_id AND b.order_id=d.order_id
+      WHERE d.business_id=? AND d.id=? AND d.order_id=? AND d.payment_batch_id=?`;
+    values = [
+      businessId,
+      source.receiptId,
+      source.orderId,
+      source.paymentBatchId,
+    ];
   } else if (source.type === "SALE_RECEIPT") {
     sql = `SELECT CAST(s.business_id AS CHAR) AS businessId, CAST(s.location_id AS CHAR) AS locationId,
       CAST(s.order_id AS CHAR) AS orderId, NULL AS preparationAreaId FROM sale_receipts d
@@ -57,7 +68,32 @@ const findPrintSourceContext = async (
 const readStoredPrintPdf = async (
   businessId: string,
   source: Exclude<PrintDocumentSource, { type: "KITCHEN_TICKET_PRINT" }>,
+  paperWidth?: 58 | 80,
 ): Promise<{ pdf: Buffer; snapshot: unknown }> => {
+  if (source.type === "ADVANCE_PAYMENT_RECEIPT") {
+    const [rows] = await databasePool.execute<
+      (RowDataPacket & { pdf: Buffer; snapshot: unknown })[]
+    >(
+      `SELECT p.pdf_content AS pdf,d.content_snapshot AS snapshot FROM order_advance_receipts d
+       JOIN order_advance_receipt_pdfs p ON p.business_id=d.business_id AND p.receipt_id=d.id
+       WHERE d.business_id=? AND d.id=? AND p.paper_width=?`,
+      [businessId, source.receiptId, paperWidth ?? 80],
+    );
+    if (!rows[0])
+      throw new AppError(
+        "El PDF anticipado no existe",
+        404,
+        "PRINT_SOURCE_NOT_FOUND",
+      );
+    const snapshot =
+      typeof rows[0].snapshot === "string"
+        ? (JSON.parse(rows[0].snapshot) as object)
+        : (rows[0].snapshot as object);
+    return {
+      pdf: rows[0].pdf,
+      snapshot: { ...snapshot, paperWidth: paperWidth ?? 80 },
+    };
+  }
   const table = source.type === "PREBILL" ? "order_prebills" : "sale_receipts";
   const id = source.type === "PREBILL" ? source.prebillId : source.receiptId;
   const [rows] = await databasePool.execute<

@@ -1,3 +1,5 @@
+import type { PoolConnection } from "mysql2/promise";
+import type { OrderPaymentBatch } from "../order-payment.types";
 import { AppError } from "../../../shared/errors/app-error";
 import { findOrderDetailById } from "../../orders/repositories/get-order.repository";
 import type { RecordOrderPaymentInput } from "../schemas/order-payment.schema";
@@ -22,13 +24,19 @@ const verifyOrderPayment = async (
   membershipId: string,
   orderId: string,
   input: RecordOrderPaymentInput,
+  onRecorded?: (db: PoolConnection, batch: OrderPaymentBatch) => Promise<void>,
 ) => {
-  const result = await recordOrderPayment(businessId, orderId, {
-    cashSessionId: input.cashSessionId,
-    verifiedByMembershipId: membershipId,
-    idempotencyKey: input.idempotencyKey,
-    payments: input.payments,
-  });
+  const result = await recordOrderPayment(
+    businessId,
+    orderId,
+    {
+      cashSessionId: input.cashSessionId,
+      verifiedByMembershipId: membershipId,
+      idempotencyKey: input.idempotencyKey,
+      payments: input.payments,
+    },
+    onRecorded,
+  );
 
   switch (result.kind) {
     case "RECORDED":

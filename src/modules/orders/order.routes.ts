@@ -1,3 +1,9 @@
+import {
+  verifyAndConfirmAdvanceController,
+  retryAdvanceConfirmationController,
+  getAdvancePaymentFlowController,
+  getAdvanceReceiptController,
+} from "../order-payments/controllers/advance-payment.controller";
 import { Router } from "express";
 
 import { authenticate } from "../auth/middlewares/authenticate.middleware";
@@ -171,6 +177,37 @@ orderRouter.get(
   authenticate,
   authorizePermissions("orders.read"),
   getOrderPrebillPdfController,
+);
+
+orderRouter.post(
+  "/:orderId/payments/verify-and-confirm",
+  authenticate,
+  authorizePermissions("orders.payments.manage", "orders.manage"),
+  verifyAndConfirmAdvanceController,
+);
+orderRouter.post(
+  "/:orderId/payments/confirm-preparation",
+  authenticate,
+  authorizePermissions("orders.payments.manage", "orders.manage"),
+  retryAdvanceConfirmationController,
+);
+orderRouter.get(
+  "/:orderId/advance-payment",
+  authenticate,
+  authorizePermissions("orders.payments.read"),
+  getAdvancePaymentFlowController,
+);
+orderRouter.get(
+  "/:orderId/advance-receipts/:receiptId",
+  authenticate,
+  authorizePermissions("orders.payments.read"),
+  getAdvanceReceiptController,
+);
+orderRouter.get(
+  "/:orderId/advance-receipts/:receiptId/pdf",
+  authenticate,
+  authorizePermissions("orders.payments.read"),
+  getAdvanceReceiptController,
 );
 
 export { orderRouter };

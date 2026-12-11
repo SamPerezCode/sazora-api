@@ -54,7 +54,8 @@ const triggerRequestKey = (
   const identity =
     input.source.type === "PREBILL"
       ? input.source.prebillId
-      : input.source.type === "SALE_RECEIPT"
+      : input.source.type === "SALE_RECEIPT" ||
+          input.source.type === "ADVANCE_PAYMENT_RECEIPT"
         ? input.source.receiptId
         : input.source.kitchenTicketPrintId;
   const h = createHash("sha256")
@@ -101,7 +102,8 @@ const requestPrintTrigger = async (
     if (
       (input.trigger === "KITCHEN_DOCUMENT" &&
         !settings.kitchenAutoPrintEnabled) ||
-      (input.trigger === "PAID_SALE" && !settings.saleReceiptAutoPrintEnabled)
+      (["PAID_SALE", "ADVANCE_PAYMENT"].includes(input.trigger) &&
+        !settings.saleReceiptAutoPrintEnabled)
     )
       throw new AppError(
         "La impresión automática de este documento está desactivada",
@@ -111,7 +113,7 @@ const requestPrintTrigger = async (
     const width =
       input.trigger === "KITCHEN_DOCUMENT"
         ? settings.kitchenPaperWidth
-        : input.trigger === "PAID_SALE"
+        : ["PAID_SALE", "ADVANCE_PAYMENT"].includes(input.trigger)
           ? settings.saleReceiptPaperWidth
           : input.paperWidth;
     if (width !== input.paperWidth)
@@ -149,6 +151,29 @@ const requestPrintTrigger = async (
           "PRINT_KITCHEN_VERSION_STALE",
         );
     }
+    if (input.trigger === "ADVANCE_PAYMENT" && !state.paid)
+      throw new AppError(
+        "El anticipo no está verificado o fue consumido/devuelto/anulado",
+        409,
+        "PRINT_ADVANCE_NOT_VERIFIED",
+      );
+    if (input.source.type === "SALE_RECEIPT") {
+      const [rows] = await db.execute<import("mysql2/promise").RowDataPacket[]>(
+        `SELECT d.id FROM order_advance_receipts d
+        JOIN order_payment_batches b ON b.business_id=d.business_id AND b.id=d.payment_batch_id
+        WHERE d.business_id=? AND b.sale_id=? AND (d.print_requested_at IS NOT NULL OR EXISTS (
+          SELECT 1 FROM print_artifacts a JOIN print_jobs j ON j.artifact_id=a.id AND j.business_id=a.business_id
+          WHERE a.business_id=d.business_id AND JSON_UNQUOTE(JSON_EXTRACT(a.source_reference,'$.type'))='ADVANCE_PAYMENT_RECEIPT'
+          AND JSON_UNQUOTE(JSON_EXTRACT(a.source_reference,'$.receiptId'))=d.id)) LIMIT 1`,
+        [scope.businessId, input.source.saleId],
+      );
+      if (rows[0])
+        throw new AppError(
+          "El comprobante anticipado ya fue solicitado; no se imprime otro automáticamente al cerrar",
+          409,
+          "PRINT_ADVANCE_RECEIPT_ALREADY_REQUESTED",
+        );
+    }
     if (input.trigger === "PAID_SALE" && !state.paid)
       throw new AppError(
         "La venta no está completada con pago aplicado y orden cerrada",
@@ -157,6 +182,16 @@ const requestPrintTrigger = async (
       );
   };
   try {
+    if (input.source.type === "ADVANCE_PAYMENT_RECEIPT") {
+      const source = input.source;
+      await repo.withScope(context, async (db) => {
+        await guard(context, db);
+        await db.execute(
+          `UPDATE order_advance_receipts SET print_requested_at=COALESCE(print_requested_at,UTC_TIMESTAMP(3)) WHERE business_id=? AND id=?`,
+          [auth.businessId, source.receiptId],
+        );
+      });
+    }
     const result = await ensureInitialPrintJob(
       auth,
       {
@@ -177,6 +212,7 @@ const requestPrintTrigger = async (
     // Printing is a separate request AFTER the commercial operation. Never asks to repeat it.
     if (!(error instanceof AppError) || error.statusCode !== 409) throw error;
     const skipped = [
+      "PRINT_ADVANCE_RECEIPT_ALREADY_REQUESTED",
       "PRINT_TRIGGER_DISABLED",
       "PRINT_KITCHEN_MODE_NOT_PRINTABLE",
     ].includes(error.code);

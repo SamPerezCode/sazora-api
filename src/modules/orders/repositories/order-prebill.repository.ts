@@ -264,128 +264,13 @@ const createOrderPrebill = async (
       );
     }
 
-    const [rows] = await connection.execute<PrebillItemRow[]>(
-      `
-        SELECT
-          CAST(id AS CHAR) AS orderItemId,
-          product_name AS productName,
-          quantity,
-          CAST(unit_price AS CHAR) AS unitPrice,
-          CAST(unit_net_price AS CHAR) AS unitNetPrice,
-          CAST(unit_tax_amount AS CHAR) AS unitTaxAmount,
-          tax_name AS taxName,
-          CAST(tax_rate AS CHAR) AS taxRate,
-          price_includes_tax AS priceIncludesTax
-        FROM order_items
-        WHERE
-          business_id = ?
-          AND order_id = ?
-          AND status = 'ACTIVE'
-        ORDER BY id
-        LIMIT 1001
-      `,
-      [businessId, orderId],
+    const snapshot = await captureOrderDocumentSnapshot(
+      connection,
+      businessId,
+      orderId,
+      input.idempotencyKey,
+      input.paperWidth,
     );
-
-    if (rows.length === 0) {
-      throw new AppError(
-        "La orden no tiene productos activos",
-        409,
-        "ORDER_HAS_NO_ITEMS",
-      );
-    }
-
-    if (rows.length > 1000) {
-      throw new AppError(
-        "La precuenta supera el límite de 1000 líneas",
-        422,
-        "PREBILL_TOO_LARGE",
-      );
-    }
-
-    let netSubtotal = 0n;
-    let taxTotal = 0n;
-    let total = 0n;
-
-    const items = rows.map((row) => {
-      if (!Number.isInteger(row.quantity) || row.quantity <= 0) {
-        throw new AppError(
-          "Una línea tiene una cantidad inválida",
-          409,
-          "PREBILL_INVALID_ITEM",
-        );
-      }
-
-      const quantity = BigInt(row.quantity);
-
-      const lineNet = decimalToScaledBigInt(row.unitNetPrice, 6) * quantity;
-      const lineTax = decimalToScaledBigInt(row.unitTaxAmount, 6) * quantity;
-      const lineTotal = decimalToScaledBigInt(row.unitPrice, 2) * quantity;
-
-      netSubtotal += lineNet;
-      taxTotal += lineTax;
-      total += lineTotal;
-
-      return {
-        orderItemId: row.orderItemId,
-        productName: row.productName,
-        quantity: row.quantity,
-        unitPrice: row.unitPrice,
-        taxName: row.taxName,
-        taxRate: row.taxRate,
-        priceIncludesTax: Boolean(row.priceIncludesTax),
-        lineNetTotal: scaledBigIntToDecimal(lineNet, 6),
-        lineTaxTotal: scaledBigIntToDecimal(lineTax, 6),
-        lineTotal: scaledBigIntToDecimal(lineTotal, 2),
-      };
-    });
-
-    const logoPngBase64 = await loadPrebillLogo(
-      Boolean(header.showLogoOnReceipts),
-      header.logoUrl,
-    );
-
-    const snapshot: OrderPrebillSnapshot = {
-      schemaVersion: 1,
-      templateVersion: 4,
-      type: "PREBILL",
-      id: input.idempotencyKey,
-      issuedAt: new Date().toISOString(),
-      paperWidth: input.paperWidth,
-
-      business: {
-        id: businessId,
-        name: header.businessName,
-        taxId: header.taxId,
-        currencyCode: header.currencyCode,
-        timezone: header.timezone,
-      },
-
-      location: {
-        id: header.locationId,
-        code: header.locationCode,
-        name: header.locationName,
-        address: header.address,
-        phone: header.phone,
-      },
-
-      order: {
-        id: orderId,
-        statusAtIssue: header.orderStatus,
-        serviceType: header.serviceType,
-        tableName: header.tableName,
-        customerName: header.customerName,
-      },
-
-      logoPngBase64,
-      items,
-
-      totals: {
-        netSubtotal: scaledBigIntToDecimal(netSubtotal, 6),
-        taxTotal: scaledBigIntToDecimal(taxTotal, 6),
-        total: scaledBigIntToDecimal(total, 2),
-      },
-    };
 
     const validatedSnapshot = orderPrebillSnapshotSchema.parse(snapshot);
     const pdf = await buildOrderPrebillPdf(validatedSnapshot);
@@ -451,3 +336,186 @@ const getOrderPrebill = async (
 };
 
 export { createOrderPrebill, getOrderPrebill };
+
+// Shared transaction-scoped capture; never emits a prebill or a print job.
+const captureOrderDocumentSnapshot = async (
+  connection: PoolConnection,
+  businessId: string,
+  orderId: string,
+  documentId: string,
+  paperWidth: 58 | 80,
+) => {
+  const [headers] = await connection.execute<PrebillHeaderRow[]>(
+    `
+        SELECT
+          CAST(o.business_id AS CHAR) AS businessId,
+          b.name AS businessName,
+          b.currency_code AS currencyCode,
+          b.timezone,
+          bs.tax_id AS taxId,
+          bs.logo_url AS logoUrl,
+          bs.show_logo_on_receipts AS showLogoOnReceipts,
+          CAST(o.location_id AS CHAR) AS locationId,
+          bl.code AS locationCode,
+          bl.name AS locationName,
+          COALESCE(bl.address, bs.address) AS address,
+          COALESCE(bl.phone, bs.phone) AS phone,
+          o.status AS orderStatus,
+          o.payment_status AS paymentStatus,
+          o.service_type AS serviceType,
+          rt.name AS tableName,
+          o.customer_name AS customerName
+        FROM orders AS o
+        INNER JOIN businesses AS b
+          ON b.id = o.business_id
+        INNER JOIN business_settings AS bs
+          ON bs.business_id = o.business_id
+        INNER JOIN business_locations AS bl
+          ON bl.business_id = o.business_id
+          AND bl.id = o.location_id
+        LEFT JOIN restaurant_tables AS rt
+          ON rt.business_id = o.business_id
+          AND rt.id = o.restaurant_table_id
+        WHERE o.business_id = ? AND o.id = ?
+        LIMIT 1
+        FOR UPDATE
+      `,
+    [businessId, orderId],
+  );
+
+  const header = headers[0];
+
+  if (!header) {
+    throw new AppError(
+      "La orden o su configuración no existen",
+      404,
+      "PREBILL_CONTEXT_NOT_FOUND",
+    );
+  }
+
+  const [rows] = await connection.execute<PrebillItemRow[]>(
+    `
+        SELECT
+          CAST(id AS CHAR) AS orderItemId,
+          product_name AS productName,
+          quantity,
+          CAST(unit_price AS CHAR) AS unitPrice,
+          CAST(unit_net_price AS CHAR) AS unitNetPrice,
+          CAST(unit_tax_amount AS CHAR) AS unitTaxAmount,
+          tax_name AS taxName,
+          CAST(tax_rate AS CHAR) AS taxRate,
+          price_includes_tax AS priceIncludesTax
+        FROM order_items
+        WHERE
+          business_id = ?
+          AND order_id = ?
+          AND status = 'ACTIVE'
+        ORDER BY id
+        LIMIT 1001
+      `,
+    [businessId, orderId],
+  );
+
+  if (rows.length === 0) {
+    throw new AppError(
+      "La orden no tiene productos activos",
+      409,
+      "ORDER_HAS_NO_ITEMS",
+    );
+  }
+
+  if (rows.length > 1000) {
+    throw new AppError(
+      "La precuenta supera el límite de 1000 líneas",
+      422,
+      "PREBILL_TOO_LARGE",
+    );
+  }
+
+  let netSubtotal = 0n;
+  let taxTotal = 0n;
+  let total = 0n;
+
+  const items = rows.map((row) => {
+    if (!Number.isInteger(row.quantity) || row.quantity <= 0) {
+      throw new AppError(
+        "Una línea tiene una cantidad inválida",
+        409,
+        "PREBILL_INVALID_ITEM",
+      );
+    }
+
+    const quantity = BigInt(row.quantity);
+
+    const lineNet = decimalToScaledBigInt(row.unitNetPrice, 6) * quantity;
+    const lineTax = decimalToScaledBigInt(row.unitTaxAmount, 6) * quantity;
+    const lineTotal = decimalToScaledBigInt(row.unitPrice, 2) * quantity;
+
+    netSubtotal += lineNet;
+    taxTotal += lineTax;
+    total += lineTotal;
+
+    return {
+      orderItemId: row.orderItemId,
+      productName: row.productName,
+      quantity: row.quantity,
+      unitPrice: row.unitPrice,
+      taxName: row.taxName,
+      taxRate: row.taxRate,
+      priceIncludesTax: Boolean(row.priceIncludesTax),
+      lineNetTotal: scaledBigIntToDecimal(lineNet, 6),
+      lineTaxTotal: scaledBigIntToDecimal(lineTax, 6),
+      lineTotal: scaledBigIntToDecimal(lineTotal, 2),
+    };
+  });
+
+  const logoPngBase64 = await loadPrebillLogo(
+    Boolean(header.showLogoOnReceipts),
+    header.logoUrl,
+  );
+
+  const snapshot = {
+    schemaVersion: 1,
+    templateVersion: 4,
+    type: "PREBILL",
+    id: documentId,
+    issuedAt: new Date().toISOString(),
+    paperWidth: paperWidth,
+
+    business: {
+      id: businessId,
+      name: header.businessName,
+      taxId: header.taxId,
+      currencyCode: header.currencyCode,
+      timezone: header.timezone,
+    },
+
+    location: {
+      id: header.locationId,
+      code: header.locationCode,
+      name: header.locationName,
+      address: header.address,
+      phone: header.phone,
+    },
+
+    order: {
+      id: orderId,
+      statusAtIssue: header.orderStatus,
+      serviceType: header.serviceType,
+      tableName: header.tableName,
+      customerName: header.customerName,
+    },
+
+    logoPngBase64,
+    items,
+
+    totals: {
+      netSubtotal: scaledBigIntToDecimal(netSubtotal, 6),
+      taxTotal: scaledBigIntToDecimal(taxTotal, 6),
+      total: scaledBigIntToDecimal(total, 2),
+    },
+  };
+
+  return snapshot;
+};
+export { captureOrderDocumentSnapshot };

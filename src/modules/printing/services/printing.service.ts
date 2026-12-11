@@ -23,6 +23,7 @@ import type {
 import { findPrintSourceContext } from "../repositories/printing-document.repository";
 import { printingRepository as repo } from "../repositories/printing.repository";
 import type { Executor } from "../repositories/printing.repository";
+import { readPrintTriggerState } from "../repositories/print-trigger.repository";
 import type {
   agentDestinationBindingSchema,
   bindDestinationSchema,
@@ -750,6 +751,14 @@ const createPrintJob = async (
           "El documento ya tiene un trabajo; consulta su resultado o solicita reimpresión explícita",
         );
       if (beforeCreate) await beforeCreate(context, db);
+      if (input.source.type === "ADVANCE_PAYMENT_RECEIPT") {
+        const state = await readPrintTriggerState(context, input.source, db);
+        if (!state?.paid)
+          fail(
+            "PRINT_ADVANCE_NOT_VERIFIED",
+            "El anticipo no está verificado para imprimir",
+          );
+      }
       const binding = (await repo.bindings(context, db)).find(
         (b) => b.destinationKey === destinationKey(input.destination),
       );
