@@ -60,7 +60,7 @@ const buildOrderPrebillPdf = (
         ? "COMPROBANTE DE VENTA"
         : "PRECUENTA";
 
-    const stateLabel = advance ? "" : receipt ? "PAGADO" : "PENDIENTE DE PAGO";
+    const stateLabel = receipt ? "" : "PENDIENTE DE PAGO";
     const receiptNumber = advance
       ? `A-${advance.paymentBatchId.padStart(6, "0")}`
       : snapshot.type === "SALE_RECEIPT"

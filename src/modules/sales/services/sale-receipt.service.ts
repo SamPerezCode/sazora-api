@@ -218,7 +218,7 @@ const createSaleReceipt = async (
 
   const snapshot: SaleReceiptSnapshot = saleReceiptSnapshotSchema.parse({
     schemaVersion: 1,
-    templateVersion: 2,
+    templateVersion: 3,
     type: "SALE_RECEIPT",
     id: randomUUID(),
     issuedAt: new Date().toISOString(),
