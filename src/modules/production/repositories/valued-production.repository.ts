@@ -1,3 +1,7 @@
+import {
+  sumAdditionalCosts,
+  storeProductionCosts,
+} from "./production-cost.repository";
 import type { RowDataPacket } from "mysql2/promise";
 
 import { databasePool } from "../../../database/pool";
@@ -256,6 +260,9 @@ const createValuedProductionRecord = async (
       totalConsumedCost += consumedCost;
     }
 
+    const materialCost = totalConsumedCost;
+    const additionalCosts = data.additionalCosts ?? [];
+    totalConsumedCost += sumAdditionalCosts(additionalCosts);
     let allocatedCost = 0n;
 
     const outputLines = data.outputs.map((output, index) => {
@@ -388,6 +395,13 @@ const createValuedProductionRecord = async (
         );
     }
 
+    await storeProductionCosts(
+      connection,
+      businessId,
+      movementResult.movementId,
+      materialCost,
+      additionalCosts,
+    );
     await connection.commit();
 
     const movement = await findInventoryMovementById(

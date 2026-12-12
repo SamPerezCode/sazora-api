@@ -1,3 +1,7 @@
+import {
+  parseAdditionalCosts,
+  readProductionCosts,
+} from "../../production/repositories/production-cost.repository";
 import type {
   PoolConnection,
   ResultSetHeader,
@@ -21,6 +25,7 @@ import type {
 } from "../production-order.types";
 
 type ProductionOrderRow = RowDataPacket & {
+  additionalCosts: unknown;
   id: string;
   businessId: string;
 
@@ -106,6 +111,7 @@ const productionOrderSelect = `
     CAST(po.batch_quantity AS CHAR) AS batchQuantity,
     po.planned_for AS plannedFor,
     po.notes,
+    po.additional_costs AS additionalCosts,
 
     CAST(po.inventory_movement_id AS CHAR)
       AS inventoryMovementId,
@@ -196,6 +202,8 @@ const mapProductionOrder = (
   inputs: readonly ProductionOrderInput[],
   outputs: readonly ProductionOrderOutput[],
 ): ProductionOrder => ({
+  additionalCosts: parseAdditionalCosts(row.additionalCosts),
+  costSummary: null,
   id: row.id,
   businessId: row.businessId,
 
@@ -361,7 +369,13 @@ const findProductionOrderById = async (
     costAllocationPercentage: row.costAllocationPercentage,
   }));
 
-  return mapProductionOrder(order, inputs, outputs);
+  const result = mapProductionOrder(order, inputs, outputs);
+  return order.inventoryMovementId
+    ? {
+        ...result,
+        ...(await readProductionCosts(businessId, order.inventoryMovementId)),
+      }
+    : result;
 };
 
 const findProductionOrders = async (
@@ -561,7 +575,14 @@ const insertProductionOrder = async (
       productionOrderId,
       data,
     );
-
+    await connection.execute(
+      "UPDATE production_orders SET additional_costs=? WHERE business_id=? AND id=?",
+      [
+        JSON.stringify(data.additionalCosts ?? []),
+        businessId,
+        productionOrderId,
+      ],
+    );
     await connection.commit();
 
     const order = await findProductionOrderById(businessId, productionOrderId);
@@ -687,6 +708,14 @@ const updateProductionOrderById = async (
       data,
     );
 
+    await connection.execute(
+      "UPDATE production_orders SET additional_costs=? WHERE business_id=? AND id=?",
+      [
+        JSON.stringify(data.additionalCosts ?? []),
+        businessId,
+        productionOrderId,
+      ],
+    );
     await connection.commit();
 
     const productionOrder = await findProductionOrderById(

@@ -1,3 +1,8 @@
+import {
+  parseAdditionalCosts,
+  sumAdditionalCosts,
+  storeProductionCosts,
+} from "../../production/repositories/production-cost.repository";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 
 import { databasePool } from "../../../database/pool";
@@ -20,6 +25,7 @@ import type {
 import { findProductionOrderById } from "./production-order.repository";
 
 type LockedOrderRow = RowDataPacket & {
+  additionalCosts: unknown;
   id: string;
   locationId: string;
   status: ProductionOrderStatus;
@@ -110,6 +116,7 @@ const completeProductionOrderRecord = async (
               AS locationId,
 
             status,
+            additional_costs AS additionalCosts,
             version,
 
             recipe_code_snapshot
@@ -330,6 +337,10 @@ const completeProductionOrderRecord = async (
       totalConsumedCost += consumedCost;
     }
 
+    const materialCost = totalConsumedCost;
+    const additionalCosts =
+      data.additionalCosts ?? parseAdditionalCosts(order.additionalCosts);
+    totalConsumedCost += sumAdditionalCosts(additionalCosts);
     let allocatedCost = 0n;
 
     const outputLedgerLines = orderOutputs.map((output, index) => {
@@ -473,6 +484,17 @@ const completeProductionOrderRecord = async (
         );
     }
 
+    await storeProductionCosts(
+      connection,
+      businessId,
+      movementResult.movementId,
+      materialCost,
+      additionalCosts,
+    );
+    await connection.execute(
+      "UPDATE production_orders SET additional_costs=? WHERE business_id=? AND id=?",
+      [JSON.stringify(additionalCosts), businessId, productionOrderId],
+    );
     for (const input of data.inputs) {
       await connection.execute<ResultSetHeader>(
         `

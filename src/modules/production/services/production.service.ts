@@ -1,11 +1,9 @@
+import { readProductionCosts } from "../repositories/production-cost.repository";
 import { AppError } from "../../../shared/errors/app-error";
 
 import type { AuthenticatedSession } from "../../auth/auth.types";
 
-import type {
-  InventoryMovement,
-  InventoryMovementSummary,
-} from "../../inventory-movements/inventory-movement.types";
+import type { InventoryMovementSummary } from "../../inventory-movements/inventory-movement.types";
 
 import {
   findInventoryMovementById,
@@ -37,7 +35,7 @@ const listProductionMovements = async (
 const getProductionMovement = async (
   auth: AuthenticatedSession,
   productionId: string,
-): Promise<InventoryMovement> => {
+) => {
   const movement = await findInventoryMovementById(
     auth.businessId,
     productionId,
@@ -53,19 +51,30 @@ const getProductionMovement = async (
 
   assertProductionMovementAccess(auth, movement);
 
-  return movement;
+  return {
+    ...movement,
+    ...(await readProductionCosts(auth.businessId, movement.id)),
+  };
 };
 
 const createProduction = async (
   auth: AuthenticatedSession,
   data: CreateProductionData,
-): Promise<InventoryMovement> => {
+) => {
   const locationId = await resolveProductionLocation(auth, data.locationId);
 
-  return createValuedProductionRecord(auth.businessId, auth.membershipId, {
-    ...data,
-    locationId,
-  });
+  const movement = await createValuedProductionRecord(
+    auth.businessId,
+    auth.membershipId,
+    {
+      ...data,
+      locationId,
+    },
+  );
+  return {
+    ...movement,
+    ...(await readProductionCosts(auth.businessId, movement.id)),
+  };
 };
 
 export { createProduction, getProductionMovement, listProductionMovements };

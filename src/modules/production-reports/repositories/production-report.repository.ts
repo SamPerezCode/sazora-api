@@ -520,7 +520,7 @@ const buildGroupedAggregationQuery = (groupSourceSql: string): string => `
             IS NOT NULL
 
         THEN
-          grouped_data.actualInputCost +
+          grouped_data.producedInventoryValue +
           grouped_data.declaredWasteCost
 
         ELSE NULL
@@ -949,7 +949,7 @@ const findProductionOrderHistory = async (
                   IS NOT NULL
 
               THEN
-                input_costs.actual_input_cost +
+                output_values.produced_inventory_value +
                 COALESCE(
                   waste_costs.declared_waste_cost,
                   0.000000
@@ -1211,7 +1211,7 @@ const findProductionReportSummary = async (
                   IS NOT NULL
 
               THEN
-                summary_data.actualInputCost +
+                summary_data.producedInventoryValue +
                 summary_data.declaredWasteCost
 
               ELSE NULL

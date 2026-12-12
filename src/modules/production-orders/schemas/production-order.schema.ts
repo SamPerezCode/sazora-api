@@ -1,3 +1,4 @@
+import { additionalCostsSchema } from "../../production/schemas/additional-cost.schema";
 import { z } from "zod";
 
 const idSchema = z.coerce.number().int().positive().transform(String);
@@ -39,6 +40,7 @@ const productionOrderStatusSchema = z.enum([
 ]);
 
 const productionOrderPayloadSchema = z.object({
+  additionalCosts: additionalCostsSchema.default([]),
   recipeId: idSchema,
   locationId: idSchema,
   batchQuantity: quantitySchema,
@@ -49,6 +51,7 @@ const productionOrderPayloadSchema = z.object({
 const createProductionOrderSchema = productionOrderPayloadSchema;
 
 const updateProductionOrderSchema = productionOrderPayloadSchema.extend({
+  additionalCosts: additionalCostsSchema.optional(),
   version: z.number().int().positive(),
 });
 
@@ -109,6 +112,7 @@ const productionOrderCompletionLineSchema = z
 
 const completeProductionOrderSchema = z
   .object({
+    additionalCosts: additionalCostsSchema.optional(),
     version: z.number().int().positive(),
 
     inputs: z

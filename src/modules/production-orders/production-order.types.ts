@@ -1,3 +1,7 @@
+import type {
+  AdditionalProductionCost,
+  ProductionCostSummary,
+} from "../production/schemas/additional-cost.schema";
 import type { InventoryUnit } from "../inventory-items/inventory-item.types";
 
 type ProductionOrderStatus =
@@ -37,6 +41,8 @@ type ProductionOrderOutput = Readonly<{
 }>;
 
 type ProductionOrder = Readonly<{
+  additionalCosts: readonly AdditionalProductionCost[];
+  costSummary: ProductionCostSummary | null;
   id: string;
   businessId: string;
 
@@ -97,6 +103,7 @@ type NewProductionOrderOutputSnapshot = NewProductionOrderInputSnapshot &
   }>;
 
 type SaveProductionOrderData = Readonly<{
+  additionalCosts?: readonly AdditionalProductionCost[] | undefined;
   recipeId: string;
   locationId: string;
   batchQuantity: string;
@@ -140,6 +147,7 @@ type ProductionOrderCompletionLine = Readonly<{
 }>;
 
 type CompleteProductionOrderData = Readonly<{
+  additionalCosts?: readonly AdditionalProductionCost[] | undefined;
   version: number;
   inputs: readonly ProductionOrderCompletionLine[];
   outputs: readonly ProductionOrderCompletionLine[];

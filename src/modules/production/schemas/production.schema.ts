@@ -1,3 +1,4 @@
+import { additionalCostsSchema } from "./additional-cost.schema";
 import { z } from "zod";
 
 const databaseIdSchema = z
@@ -76,6 +77,7 @@ const productionIdParamsSchema = z
 
 const createProductionSchema = z
   .object({
+    additionalCosts: additionalCostsSchema.default([]),
     locationId: databaseIdSchema,
 
     notes: optionalText,

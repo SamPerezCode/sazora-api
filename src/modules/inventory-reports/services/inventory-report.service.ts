@@ -1,3 +1,4 @@
+import { findInventoryInvestment } from "../../inventory-assets/repositories/inventory-investment.repository";
 import { AppError } from "../../../shared/errors/app-error";
 
 import { findInventoryItemById } from "../../inventory-items/repositories/inventory-item.repository";
@@ -88,12 +89,13 @@ const getInventorySummaryReport = async (
 ) => {
   const scope = await resolveScope(businessId, query.locationId);
 
-  const [summary, byLocation] = await Promise.all([
+  const [summary, byLocation, investment] = await Promise.all([
     findInventorySummary(businessId, query.locationId),
 
     scope.type === "BUSINESS"
       ? findInventorySummaryByLocation(businessId)
       : Promise.resolve([]),
+    findInventoryInvestment(businessId, query.locationId),
   ]);
 
   return {
@@ -101,6 +103,7 @@ const getInventorySummaryReport = async (
     scope,
     summary,
     byLocation,
+    investment,
   };
 };
 

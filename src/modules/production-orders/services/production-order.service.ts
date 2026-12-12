@@ -1,3 +1,4 @@
+import type { AdditionalProductionCost } from "../../production/schemas/additional-cost.schema";
 import { AppError } from "../../../shared/errors/app-error";
 import {
   decimalToScaledBigInt,
@@ -44,6 +45,7 @@ const QUANTITY_SCALE = 3;
 const QUANTITY_FACTOR = 10n ** BigInt(QUANTITY_SCALE);
 
 type ProductionOrderPayload = Readonly<{
+  additionalCosts?: readonly AdditionalProductionCost[] | undefined;
   recipeId: string;
   locationId: string;
   batchQuantity: string;
@@ -121,6 +123,7 @@ const buildProductionOrderData = (
   recipe: ProductionRecipe,
   input: ProductionOrderPayload,
 ): SaveProductionOrderData => ({
+  additionalCosts: input.additionalCosts ?? [],
   recipeId: recipe.id,
   locationId: input.locationId,
   batchQuantity: input.batchQuantity,
@@ -225,6 +228,7 @@ const createProductionOrder = async (
   const data = buildProductionOrderData(recipe, {
     recipeId: recipe.id,
     locationId,
+    additionalCosts: input.additionalCosts,
     batchQuantity: input.batchQuantity,
     plannedFor: input.plannedFor,
     notes: input.notes,
@@ -257,6 +261,7 @@ const updateProductionOrder = async (
   const data = buildProductionOrderData(recipe, {
     recipeId: recipe.id,
     locationId,
+    additionalCosts: input.additionalCosts ?? currentOrder.additionalCosts,
     batchQuantity: input.batchQuantity,
     plannedFor: input.plannedFor,
     notes: input.notes,

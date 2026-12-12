@@ -1,3 +1,4 @@
+import type { AdditionalProductionCost } from "./schemas/additional-cost.schema";
 type ProductionInput = Readonly<{
   inventoryItemId: string;
   quantity: string;
@@ -18,6 +19,7 @@ type ProductionOutput = Readonly<{
 }>;
 
 type CreateProductionData = Readonly<{
+  additionalCosts?: readonly AdditionalProductionCost[];
   locationId: string;
   notes: string | null;
   inputs: readonly ProductionInput[];

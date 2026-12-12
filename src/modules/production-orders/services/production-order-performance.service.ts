@@ -283,7 +283,9 @@ const getProductionOrderPerformance = async (
   );
 
   const totalResourceCost =
-    actualInputCost === null ? null : actualInputCost + declaredWasteCost;
+    producedInventoryValue === null
+      ? null
+      : producedInventoryValue + declaredWasteCost;
 
   return {
     productionOrderId: source.productionOrderId,
