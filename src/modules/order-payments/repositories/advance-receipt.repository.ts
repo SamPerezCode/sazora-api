@@ -101,7 +101,7 @@ const captureAdvanceReceipt = async (
   const snapshot = advanceReceiptSnapshotSchema.parse({
     ...base,
     type: "ADVANCE_PAYMENT_RECEIPT",
-    templateVersion: 1,
+    templateVersion: 2,
     stateAtIssue: "VERIFIED",
     issuedAt: batch.verifiedAt.toISOString(),
     verifiedAt: batch.verifiedAt.toISOString(),

@@ -55,12 +55,12 @@ const buildOrderPrebillPdf = (
         : null;
 
     const title = advance
-      ? "COMPROBANTE DE PAGO ANTICIPADO"
+      ? "COMPROBANTE DE PAGO"
       : receipt
         ? "COMPROBANTE DE VENTA"
         : "PRECUENTA";
 
-    const stateLabel = receipt ? "PAGADO" : "PENDIENTE DE PAGO";
+    const stateLabel = advance ? "" : receipt ? "PAGADO" : "PENDIENTE DE PAGO";
     const receiptNumber = advance
       ? `A-${advance.paymentBatchId.padStart(6, "0")}`
       : snapshot.type === "SALE_RECEIPT"
@@ -145,7 +145,7 @@ const buildOrderPrebillPdf = (
       }
 
       text(title, true, true);
-      text(stateLabel, true, true);
+      if (stateLabel) text(stateLabel, true, true);
 
       if (receipt) {
         text(`Comprobante N.º ${receiptNumber}`, true);
@@ -189,7 +189,6 @@ const buildOrderPrebillPdf = (
           text(`Contacto: ${advance.order.customerPhone}`);
         if (advance.order.deliveryAddress)
           text(`Dirección de entrega: ${advance.order.deliveryAddress}`);
-        text("Pago anticipado verificado. No cobrar nuevamente.");
         text("No es una factura electrónica.");
       }
       text("--------------------------------");
@@ -302,7 +301,8 @@ const buildOrderPrebillPdf = (
       const continuation: TextBlock = {
         kind: "text",
         text:
-          `${title}${receiptNumber ? ` ${receiptNumber}` : ""}\n` + stateLabel,
+          `${title}${receiptNumber ? ` ${receiptNumber}` : ""}` +
+          (stateLabel ? `\n${stateLabel}` : ""),
         bold: true,
         centered: true,
       };

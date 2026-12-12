@@ -74,7 +74,7 @@ Respuesta 201, estructura exacta de `data` (IDs ilustrativos):
     },
     "receipt": {
       "schemaVersion": 1,
-      "templateVersion": 1,
+      "templateVersion": 2,
       "type": "ADVANCE_PAYMENT_RECEIPT",
       "id": "94a025d3-971a-4bfd-9619-ac1c22e7872b",
       "issuedAt": "2026-12-11T18:00:00.000Z",
@@ -175,7 +175,7 @@ Respuesta 201, estructura exacta de `data` (IDs ilustrativos):
 }
 ```
 
-Un registro por lote; la identidad `receipt.id` no cambia con el ancho. Los dos PDF se generan una vez desde el mismo snapshot comercial, con logo y formatos existentes; no se convierte un PDF de un ancho a otro ni se usa 72 mm. El documento se identifica como **COMPROBANTE DE PAGO ANTICIPADO**, indica que no se debe cobrar otra vez y que no es factura electrónica.
+Un registro por lote; la identidad `receipt.id` no cambia con el ancho. Los dos PDF se generan una vez desde el mismo snapshot comercial, con logo y formatos existentes; no se convierte un PDF de un ancho a otro ni se usa 72 mm. Los documentos nuevos usan templateVersion 2 y el título **COMPROBANTE DE PAGO**, sin la línea PAGADO ni la frase «Pago anticipado verificado. No cobrar nuevamente». Se conserva la aclaración de que no es factura electrónica. Los PDF históricos ya persistidos conservan su contenido original.
 
 ## Recuperación y resultado parcial
 

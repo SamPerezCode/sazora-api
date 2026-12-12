@@ -29,7 +29,7 @@ const advanceReceiptSnapshotSchema = saleReceiptSnapshotSchema
   .omit({ sale: true })
   .extend({
     type: z.literal("ADVANCE_PAYMENT_RECEIPT"),
-    templateVersion: z.literal(1),
+    templateVersion: z.union([z.literal(1), z.literal(2)]),
     stateAtIssue: z.literal("VERIFIED"),
     paymentBatchId: z.string().regex(/^[1-9]\d*$/),
     verifiedAt: z.string().datetime(),
