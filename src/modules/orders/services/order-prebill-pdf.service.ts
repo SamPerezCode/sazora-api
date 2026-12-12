@@ -191,7 +191,7 @@ const buildOrderPrebillPdf = (
           text(`Dirección de entrega: ${advance.order.deliveryAddress}`);
         text("No es una factura electrónica.");
       }
-      text("--------------------------------");
+      text("-".repeat(Math.floor(contentWidth / measure.font("Helvetica").fontSize(fontSize).widthOfString("-"))));
 
       for (const item of snapshot.items) {
         text(item.productName, true);
@@ -209,7 +209,7 @@ const buildOrderPrebillPdf = (
         }
       }
 
-      text("--------------------------------");
+      text("-".repeat(Math.floor(contentWidth / measure.font("Helvetica").fontSize(fontSize).widthOfString("-"))));
 
       text(
         `Base antes de impuestos: ` +
@@ -229,7 +229,7 @@ const buildOrderPrebillPdf = (
         true,
       );
 
-      text("--------------------------------");
+      text("-".repeat(Math.floor(contentWidth / measure.font("Helvetica").fontSize(fontSize).widthOfString("-"))));
       if (receipt) {
         text("PAGOS", true);
 
@@ -257,7 +257,7 @@ const buildOrderPrebillPdf = (
 
         text("Cambio total: " + formatPrebillMoney(receipt.totals.changeTotal));
 
-        text("Comprobante interno de Sazora.");
+
 
         text(
           "Documento original. Consulta devoluciones o anulaciones en Sazora.",

@@ -133,7 +133,7 @@ const buildKitchenTicketPrintPdf = (
         text(`NOTAS DEL PEDIDO: ${snapshot.orderNotes}`, true);
       }
 
-      text("------------------------");
+      text("-".repeat(Math.floor(contentWidth / measure.font("Helvetica").fontSize(fontSize).widthOfString("-"))));
 
       const statuses = {
         PENDING: "Pendiente",
@@ -152,7 +152,7 @@ const buildKitchenTicketPrintPdf = (
           text(`NOTA: ${item.notes}`, true);
         }
 
-        text("------------------------");
+        text("-".repeat(Math.floor(contentWidth / measure.font("Helvetica").fontSize(fontSize).widthOfString("-"))));
       }
 
       if (snapshot.kitchenTicketFooter) {
