@@ -38,6 +38,13 @@ type SalesReportFilters = Readonly<{
   period: SalesPeriod;
 
   locationId?: string;
+  categoryId?: string;
+  productId?: string;
+  productPage?: number;
+  productPageSize?: number;
+  detailPage?: number;
+  detailPageSize?: number;
+  productSort?: "QUANTITY" | "AMOUNT";
   serviceType?: OrderServiceType;
   sourceChannel?: OrderSourceChannel;
   openedByMembershipId?: string;
@@ -161,7 +168,8 @@ type SalesReport = Readonly<{
   topProducts: readonly SalesTopProduct[];
   history: SalesHistoryResult;
 
-  financialSource: "CLOSED_ORDERS";
+  financialSource: "CLOSED_ORDERS" | "SALES";
+  analysis: import("./repositories/product-sales-report.repository").ProductSalesAnalysis;
 }>;
 
 export type {

@@ -1,83 +1,13 @@
 import { Workbook } from "exceljs";
-
-import { databasePool } from "../../../database/pool";
-import { AppError } from "../../../shared/errors/app-error";
-import {
-  findSalesExportRows,
-  MAX_SALES_EXPORT_ROWS,
-} from "../repositories/sales-export.repository";
-import { findSalesProfitability } from "../repositories/sales-profitability.repository";
+import { readProductSales } from "../repositories/product-sales-report.repository";
 import type { SalesReportQuery } from "../schemas/sales-report.schema";
 import { resolveSalesReportContext } from "./sales-report.service";
 
-const MONEY_FORMAT = "#,##0.00####";
-
-const serviceLabels: Record<string, string> = {
-  TABLE: "Mesa",
-  TAKEAWAY: "Para recoger",
-  DELIVERY: "Domicilio",
+const amount = (value: string | null): number | string | null => {
+  if (value === null) return null;
+  const digits = value.replace(/[-.]/g, "").replace(/^0+|0+$/g, "");
+  return digits.length <= 15 ? Number(value) : value;
 };
-
-const sourceLabels: Record<string, string> = {
-  IN_PERSON: "Presencial",
-  WHATSAPP: "WhatsApp",
-  PHONE: "Teléfono",
-  PUBLIC_MENU: "Menú público",
-};
-
-const statusLabels: Record<string, string> = {
-  COMPLETED: "Completada",
-  PARTIALLY_REFUNDED: "Devuelta parcialmente",
-  REFUNDED: "Devuelta totalmente",
-};
-
-const toExcelAmount = (value: string | null): number | string | null => {
-  if (value === null) {
-    return null;
-  }
-
-  const significantDigits = value.replace(/[-.]/g, "").replace(/^0+|0+$/g, "");
-
-  // Excel conserva hasta 15 dígitos significativos en celdas numéricas.
-  return significantDigits.length <= 15 ? Number(value) : value;
-};
-
-const readExportData = async (
-  businessId: string,
-  filters: Awaited<ReturnType<typeof resolveSalesReportContext>>["filters"],
-) => {
-  const connection = await databasePool.getConnection();
-
-  try {
-    await connection.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
-    await connection.query("START TRANSACTION READ ONLY");
-
-    const sales = await findSalesExportRows(connection, businessId, filters);
-
-    if (sales.length > MAX_SALES_EXPORT_ROWS) {
-      throw new AppError(
-        "El reporte supera 20.000 ventas. Reduce el periodo o aplica más filtros.",
-        422,
-        "SALES_EXPORT_LIMIT_EXCEEDED",
-      );
-    }
-
-    const profitability = await findSalesProfitability(
-      businessId,
-      filters,
-      connection,
-    );
-
-    await connection.commit();
-    return { sales, profitability };
-  } catch (error) {
-    await connection.rollback();
-    throw error;
-  } finally {
-    connection.release();
-  }
-};
-
 const exportSalesReport = async (
   businessId: string,
   query: SalesReportQuery,
@@ -86,211 +16,165 @@ const exportSalesReport = async (
     businessId,
     query,
   );
-  const { sales, profitability } = await readExportData(businessId, filters);
-
+  const { analysis, topProducts } = await readProductSales(
+    businessId,
+    filters,
+    true,
+  );
   const workbook = new Workbook();
   const summary = workbook.addWorksheet("Resumen");
-
-  summary.getColumn(1).width = 40;
-  summary.getColumn(2).width = 38;
-
-  summary.addRow(["Reporte de ventas", business.name]).font = { bold: true };
-  summary.addRow(["Desde", period.from]);
-  summary.addRow(["Hasta", period.to]);
-  summary.addRow(["Zona horaria", period.timezone]);
-  summary.addRow(["Moneda", business.currencyCode]);
-  summary.addRow(["Sede", scope.location?.name ?? "Todas"]);
-  summary.addRow([
-    "Tipo de servicio",
-    query.serviceType ? serviceLabels[query.serviceType] : "Todos",
-  ]);
-  summary.addRow([
-    "Canal de origen",
-    query.sourceChannel ? sourceLabels[query.sourceChannel] : "Todos",
-  ]);
-  summary.addRow(["Abierto por (ID)", query.openedByMembershipId ?? "Todos"]);
-  summary.addRow(["Ventas incluidas", sales.length]);
-  summary.addRow([]);
-
-  const amounts = [
+  summary.columns = [{ width: 42 }, { width: 60 }];
+  summary.addRows([
+    ["Reporte de ventas", business.name],
+    ["Desde", period.from],
+    ["Hasta", period.to],
+    ["Zona horaria", period.timezone],
+    ["Moneda", business.currencyCode],
+    ["Sede", scope.location?.name ?? "Todas"],
+    ["Modalidad", query.serviceType ?? "Todas"],
+    ["Canal", query.sourceChannel ?? "Todos"],
+    ["Empleado (abierto por ID)", query.openedByMembershipId ?? "Todos"],
     [
-      "Ventas sin impuestos antes de devoluciones",
-      profitability.netSalesBeforeRefunds,
+      "Categoría",
+      query.categoryId
+        ? (analysis.filterOptions.categories.find(
+            (c) => c.id === query.categoryId,
+          )?.name ?? query.categoryId)
+        : "Todas",
     ],
-    ["Devoluciones sin impuestos", profitability.refundedNetAmount],
-    ["Ventas efectivas sin impuestos", profitability.effectiveNetSales],
-    ["Costo de productos vendidos", profitability.costOfGoodsSold],
-    ["Utilidad bruta", profitability.grossProfit],
+    [
+      "Producto",
+      query.productId
+        ? (analysis.filterOptions.products.find((p) => p.id === query.productId)
+            ?.name ?? query.productId)
+        : "Todos",
+    ],
+    ["Base del periodo", "Fecha de venta. Excluye ventas anuladas."],
+    [
+      "Categorías",
+      "Categoría conservada al vender; nombres históricos en Detalle.",
+    ],
+    [
+      "Devoluciones",
+      "Todas las registradas de las ventas del periodo, incluso posteriores.",
+    ],
+    ["Importes", "Solo productos filtrados. No incluye propinas."],
+    [
+      "Orden del ranking",
+      query.productSort === "AMOUNT" ? "Importe vendido" : "Unidades vendidas",
+    ],
+    ["Producto líder", topProducts[0]?.productName ?? "Sin ventas"],
+  ]);
+  const columns = [
+    ["quantitySold", "Unidades vendidas"],
+    ["quantityRefunded", "Unidades devueltas"],
+    ["netQuantity", "Unidades netas"],
+    ["orderCount", "Ventas con el producto"],
+    ["salesTotal", "Importe vendido con impuestos"],
+    ["discountTotal", "Descuentos sin impuestos"],
+    ["taxTotal", "Impuestos"],
+    ["netSalesBeforeRefunds", "Venta sin impuestos antes de devoluciones"],
+    ["refundedNetAmount", "Devuelto sin impuestos"],
+    ["refundedTotal", "Devuelto con impuestos"],
+    ["effectiveNetSales", "Venta efectiva sin impuestos"],
+    ["effectiveTotal", "Venta efectiva con impuestos"],
+    ["costOfGoodsSold", "Costo de productos vendidos"],
+    ["grossProfit", "Utilidad bruta"],
+    ["grossMarginPercentage", "Margen bruto (%)"],
+    ["unknownCostLineCount", "Líneas sin costo conocido"],
   ] as const;
-
-  for (const [label, value] of amounts) {
-    const row = summary.addRow([label, toExcelAmount(value)]);
-    row.getCell(2).numFmt = MONEY_FORMAT;
+  for (const [key, label] of columns) {
+    const value = analysis.summary[key];
+    summary
+      .addRow([label, typeof value === "number" ? value : amount(value)])
+      .getCell(2).numFmt = "#,##0.00####";
   }
-
-  const margin = summary.addRow([
-    "Margen bruto",
-    profitability.grossMarginPercentage === null
-      ? null
-      : Number(profitability.grossMarginPercentage) / 100,
-  ]);
-  margin.getCell(2).numFmt = "0.00%";
-
-  summary.addRow([
-    "Líneas sin costo conocido",
-    profitability.unknownCostLineCount,
-  ]);
-  summary.addRow(["Base del periodo", "Fecha de venta. Excluye anuladas."]);
-
-  if (profitability.unknownCostLineCount > 0) {
-    const coverageRow = summary.addRow([
+  if (analysis.summary.unknownCostLineCount)
+    summary.addRow([
       "Cobertura de costos",
-      "Costo, utilidad y margen sin calcular por datos faltantes.",
+      "Costo, utilidad y margen sin calcular donde faltan costos.",
     ]);
-
-    coverageRow.getCell(2).alignment = { wrapText: true };
-    coverageRow.height = 32;
-  }
-
-  const detail = workbook.addWorksheet("Ventas", {
-    views: [{ state: "frozen", ySplit: 1 }],
-  });
-
-  detail.columns = [
-    { header: "ID venta", width: 22, style: { numFmt: "@" } },
-    { header: "ID pedido", width: 22, style: { numFmt: "@" } },
-    {
-      header: "Fecha de venta",
-      width: 24,
-      style: { numFmt: "dd/mm/yyyy hh:mm:ss" },
-    },
-    { header: "Sede", width: 30 },
-    { header: "Servicio", width: 18 },
-    { header: "Origen", width: 18 },
-    { header: "Estado", width: 27 },
-    { header: "Moneda", width: 12 },
-    {
-      header: "Venta sin impuestos",
-      width: 24,
-      style: { numFmt: MONEY_FORMAT },
-    },
-    {
-      header: "Devuelto sin impuestos",
-      width: 26,
-      style: { numFmt: MONEY_FORMAT },
-    },
-    {
-      header: "Efectivo sin impuestos",
-      width: 26,
-      style: { numFmt: MONEY_FORMAT },
-    },
+  const products = workbook.addWorksheet("Por producto");
+  const detail = workbook.addWorksheet("Detalle");
+  products.columns = [
+    { header: "ID producto", width: 20 },
+    { header: "Producto", width: 30 },
+    { header: "ID categoría", width: 20 },
+    { header: "Categoría al vender", width: 25 },
+    ...columns.map(([, label]) => ({
+      header: label,
+      width: 25,
+      style: { numFmt: "#,##0.00####" },
+    })),
   ];
-
-  const localDateFormat = new Intl.DateTimeFormat("en-GB", {
+  detail.columns = [
+    { header: "ID venta", width: 20 },
+    { header: "ID pedido", width: 20 },
+    { header: "ID línea", width: 20 },
+    { header: "Fecha de venta (local)", width: 26 },
+    { header: "Sede", width: 30 },
+    { header: "Modalidad", width: 20 },
+    { header: "Canal", width: 20 },
+    ...products.columns.map((c) => ({
+      header: c.header ?? "",
+      width: c.width ?? 25,
+      style: c.style ?? {},
+    })),
+  ];
+  const dateFormat = new Intl.DateTimeFormat("es-CO", {
     timeZone: period.timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
+    dateStyle: "short",
+    timeStyle: "medium",
   });
-
-  for (const sale of sales) {
-    const parts = new Map(
-      localDateFormat
-        .formatToParts(new Date(sale.soldAtUtc))
-        .map(({ type, value }) => [type, value]),
-    );
-    const localExcelDate = new Date(
-      `${parts.get("year")}-${parts.get("month")}-${parts.get("day")}T` +
-        `${parts.get("hour")}:${parts.get("minute")}:${parts.get("second")}Z`,
-    );
-
+  const values = (r: (typeof analysis.products.rows)[number]) => [
+    r.productId,
+    r.productName,
+    r.categoryId,
+    r.categoryName ??
+      (r.categoryId ? `Categoría ${r.categoryId}` : "Sin categoría"),
+    ...columns.map(([key]) =>
+      typeof r[key] === "number" ? r[key] : amount(r[key]),
+    ),
+  ];
+  for (const r of analysis.products.rows) products.addRow(values(r));
+  for (const r of analysis.detail.rows)
     detail.addRow([
-      sale.saleId,
-      sale.orderId,
-      localExcelDate,
-      sale.locationName,
-      serviceLabels[sale.serviceType] ?? sale.serviceType,
-      sourceLabels[sale.sourceChannel] ?? sale.sourceChannel,
-      statusLabels[sale.status] ?? sale.status,
-      sale.currencyCode,
-      toExcelAmount(sale.netBeforeRefunds),
-      toExcelAmount(sale.refundedNet),
-      toExcelAmount(sale.effectiveNet),
+      r.saleId,
+      r.orderId,
+      r.saleItemId,
+      dateFormat.format(new Date(r.soldAt)),
+      r.locationName,
+      r.serviceType,
+      r.sourceChannel,
+      ...values(r),
     ]);
-  }
-
-  detail.getRow(1).font = { bold: true };
-  detail.autoFilter = `A1:K${sales.length + 1}`;
-
-  for (const sheet of [summary, detail]) {
-    sheet.views = [
-      {
-        state: "frozen",
-        ySplit: 1,
-        showGridLines: false,
-      },
-    ];
-
+  for (const sheet of workbook.worksheets) {
+    sheet.views = [{ state: "frozen", ySplit: 1, showGridLines: false }];
+    sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+    sheet.getRow(1).fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FF1E2E54" },
+    };
+    sheet.getRow(1).height = 42;
+    sheet.eachRow((row) =>
+      row.eachCell((cell) => {
+        cell.alignment = { vertical: "middle", wrapText: true };
+      }),
+    );
+    if (sheet !== summary)
+      sheet.autoFilter = {
+        from: { row: 1, column: 1 },
+        to: { row: sheet.rowCount, column: sheet.columnCount },
+      };
     sheet.pageSetup = {
-      paperSize: 9,
-      orientation: sheet === detail ? "landscape" : "portrait",
+      orientation: sheet === summary ? "portrait" : "landscape",
       fitToPage: true,
       fitToWidth: 1,
       fitToHeight: 0,
-      horizontalCentered: true,
-      margins: {
-        left: 0.4,
-        right: 0.4,
-        top: 0.6,
-        bottom: 0.6,
-        header: 0.25,
-        footer: 0.25,
-      },
-      printArea:
-        sheet === summary ? `A1:B${sheet.rowCount}` : `A1:K${sheet.rowCount}`,
       printTitlesRow: "1:1",
     };
-
-    sheet.eachRow((row) => {
-      row.eachCell({ includeEmpty: true }, (cell) => {
-        cell.border = {
-          top: { style: "thin", color: { argb: "FFD1D5DB" } },
-          left: { style: "thin", color: { argb: "FFD1D5DB" } },
-          bottom: { style: "thin", color: { argb: "FFD1D5DB" } },
-          right: { style: "thin", color: { argb: "FFD1D5DB" } },
-        };
-
-        cell.alignment = {
-          ...cell.alignment,
-          vertical: "middle",
-          wrapText: true,
-        };
-      });
-
-      row.height = Math.max(row.height ?? 0, 24);
-    });
-
-    const heading = sheet.getRow(1);
-    heading.height = 32;
-
-    heading.eachCell((cell) => {
-      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-      cell.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: "FF1E332A" },
-      };
-    });
   }
-
-  summary.getColumn(1).width = 48;
-  summary.getColumn(2).width = 42;
-
   return Buffer.from(await workbook.xlsx.writeBuffer());
 };
-
 export { exportSalesReport };

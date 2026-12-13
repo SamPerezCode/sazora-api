@@ -1,0 +1,358 @@
+// Private disposable MySQL only. Never reads .env or production data.
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const ts = require("typescript");
+const express = require("express");
+const { Workbook } = require("exceljs");
+const { test, before, after } = require("node:test");
+const { startIsolatedMysql } = require("./helpers/isolated-mysql.cjs");
+let database, pool, server, base, report, exportReport, schema;
+const auth = {
+  businessId: "1",
+  membershipId: "1",
+  permissions: ["sales.reports.read"],
+  locationAccess: {
+    hasGlobalAccess: true,
+    defaultLocationId: "1",
+    locations: [],
+  },
+};
+const users = {
+  admin: auth,
+  limited: { ...auth, permissions: [] },
+  other: { ...auth, businessId: "2" },
+  restricted: {
+    ...auth,
+    locationAccess: {
+      hasGlobalAccess: false,
+      defaultLocationId: "1",
+      locations: [{ id: "1" }],
+    },
+  },
+};
+const cache = new Map();
+function load(relative) {
+  const filename = path.resolve(__dirname, "../src", relative);
+  if (filename.endsWith(path.join("database", "pool.ts")))
+    return { databasePool: pool };
+  if (filename.endsWith(path.join("realtime", "realtime.events.ts")))
+    return { emitInventoryChanged() {} };
+  if (filename.endsWith("authenticate.middleware.ts"))
+    return {
+      authenticate: (req, _res, next) => {
+        req.auth = users[req.headers.authorization || "admin"];
+        next();
+      },
+    };
+  if (cache.has(filename)) return cache.get(filename).exports;
+  const module = { exports: {} };
+  cache.set(filename, module);
+  const js = ts.transpileModule(readFileSync(filename, "utf8"), {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.CommonJS,
+      esModuleInterop: true,
+    },
+  }).outputText;
+  vm.runInThisContext(`(function(require,module,exports){${js}\n})`, {
+    filename,
+  })(
+    (name) =>
+      name.startsWith(".")
+        ? load(path.resolve(path.dirname(filename), name + ".ts"))
+        : require(name),
+    module,
+    module.exports,
+  );
+  return module.exports;
+}
+
+const query = (extra = {}) =>
+  schema.parse({ from: "2026-12-01", to: "2026-12-12", ...extra });
+before(
+  async () => {
+    database = await startIsolatedMysql();
+    pool = database.pool;
+    await pool.query(
+      readFileSync(path.join(__dirname, "fixtures/product-sales.sql"), "utf8"),
+    );
+    report = load(
+      "modules/sales-reports/services/sales-report.service.ts",
+    ).getSalesReport;
+    exportReport = load(
+      "modules/sales-reports/services/sales-export.service.ts",
+    ).exportSalesReport;
+    schema = load(
+      "modules/sales-reports/schemas/sales-report.schema.ts",
+    ).salesReportQuerySchema;
+    const app = express();
+    app.use(
+      "/api/sales-reports",
+      load("modules/sales-reports/sales-report.routes.ts").salesReportRouter,
+    );
+    app.use((err, _req, res, _next) =>
+      res
+        .status(err.statusCode ?? (err.name === "ZodError" ? 400 : 500))
+        .json({ code: err.code, message: err.message }),
+    );
+    server = app.listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    base = "http://127.0.0.1:" + server.address().port;
+  },
+  { timeout: 120000 },
+);
+after(async () => {
+  if (server) await new Promise((r) => server.close(r));
+  if (database) await database.stop();
+});
+
+test("category filters only matching lines, allocates header discount and refunds, snapshots and sale date", async () => {
+  const r = await report("1", query({ categoryId: "1" }));
+  assert.equal(r.financialSource, "SALES");
+  assert.equal(r.analysis.summary.quantitySold, 5);
+  assert.equal(r.analysis.summary.quantityRefunded, 1);
+  assert.equal(r.analysis.summary.netQuantity, 4);
+  assert.equal(Number(r.summary.salesTotal), 91.2);
+  assert.equal(Number(r.profitability.effectiveNetSales), 57);
+  assert.equal(Number(r.profitability.costOfGoodsSold), 25);
+  assert.equal(Number(r.profitability.grossProfit), 32);
+  assert.equal(r.analysis.summary.unknownCostLineCount, 0);
+  assert.equal(r.analysis.products.rows[0].productId, "13");
+  assert.equal(r.history.sales.length, 2);
+  assert.equal(r.analysis.detail.rows.length, 2);
+  assert.equal(r.analysis.products.rows[0].categoryName, "Panadería histórica");
+  assert.equal(r.byLocation.length, 2);
+});
+test("individual product works without category; intersections do not include other lines", async () => {
+  const r = await report("1", query({ productId: "11" }));
+  assert.equal(r.summary.orderCount, 1);
+  assert.equal(Number(r.summary.salesTotal), 58.8);
+  assert.equal(Number(r.profitability.grossProfit), 17);
+  assert.equal(r.history.sales[0].unitsSold, 2);
+  const empty = await report("1", query({ productId: "11", categoryId: "2" }));
+  assert.equal(empty.summary.orderCount, 0);
+  assert.equal(empty.analysis.products.rows.length, 0);
+  assert.equal(empty.analysis.detail.pagination.totalPages, 0);
+});
+test("unknown cost stays null, tips and voided/other-tenant sales excluded; same totals in service/channel/location", async () => {
+  const r = await report("1", query());
+  assert.equal(Number(r.summary.salesTotal), 130.4);
+  assert.equal(r.summary.orderCount, 2);
+  assert.equal(r.profitability.grossProfit, null);
+  assert.equal(r.profitability.costOfGoodsSold, null);
+  for (const rows of [r.byLocation, r.byServiceType, r.bySourceChannel])
+    assert.equal(
+      rows.reduce((n, row) => n + Number(row.salesTotal), 0),
+      130.4,
+    );
+  assert.equal(r.analysis.filterOptions.categories.length, 2);
+  assert.equal(
+    r.analysis.products.rows.find((p) => p.productId === "12").grossProfit,
+    null,
+  );
+});
+test("product sorting and independent pagination do not change summaries; export includes all rows", async () => {
+  const q = query({
+    categoryId: "1",
+    productPageSize: 1,
+    pageSize: 1,
+    productSort: "AMOUNT",
+  });
+  const r = await report("1", q);
+  assert.equal(r.analysis.products.rows[0].productId, "11");
+  assert.equal(r.analysis.products.pagination.total, 2);
+  assert.equal(r.analysis.detail.pagination.total, 2);
+  const xlsx = await exportReport("1", q);
+  const workbook = new Workbook();
+  await workbook.xlsx.load(xlsx);
+  assert.deepEqual(
+    workbook.worksheets.map((s) => s.name),
+    ["Resumen", "Por producto", "Detalle"],
+  );
+  assert.equal(workbook.getWorksheet("Por producto").rowCount, 3);
+  assert.equal(workbook.getWorksheet("Detalle").rowCount, 3);
+  const sheet = workbook.getWorksheet("Por producto");
+  assert.equal(sheet.getRow(2).getCell(1).value, "11");
+  assert.equal(typeof sheet.getRow(2).getCell(9).value, "number");
+  const amountRow = workbook
+    .getWorksheet("Resumen")
+    .getRows(1, 40)
+    .find((row) => row.getCell(1).value === "Importe vendido con impuestos");
+  assert.equal(amountRow.getCell(2).value, Number(r.summary.salesTotal));
+});
+test("location, channel, employee filters and authorization apply equally to report/export", async () => {
+  const r = await report(
+    "1",
+    query({ locationId: "1", sourceChannel: "PUBLIC_MENU" }),
+  );
+  assert.equal(r.summary.orderCount, 0);
+  const employee = await report("1", query({ openedByMembershipId: "999" }));
+  assert.equal(employee.summary.orderCount, 0);
+  const qs = new URLSearchParams({
+    from: "2026-12-01",
+    to: "2026-12-12",
+    locationId: "2",
+    categoryId: "1",
+  });
+  for (const suffix of ["/history", "/history/export"]) {
+    const denied = await fetch(
+      base +
+        suffix.replace("/history", "/api/sales-reports/history") +
+        "?" +
+        qs,
+      { headers: { authorization: "restricted" } },
+    );
+    assert.equal(denied.status, 403);
+  }
+  const limited = await fetch(base + "/api/sales-reports/history?" + qs, {
+    headers: { authorization: "limited" },
+  });
+  assert.equal(limited.status, 403);
+  const scoped = await fetch(
+    base + "/api/sales-reports/history?from=2026-12-01&to=2026-12-12",
+    { headers: { authorization: "restricted" } },
+  );
+  const scopedBody = await scoped.json();
+  assert.equal(scoped.status, 200, JSON.stringify(scopedBody));
+  assert.equal(scopedBody.data.summary.orderCount, 1);
+  const other = await report("2", query());
+  assert.equal(Number(other.summary.salesTotal), 8000);
+});
+test("query rejects invalid IDs, unknown sort, invalid dates and excessive pagination", () => {
+  for (const q of [
+    { productId: "0" },
+    { categoryId: "abc" },
+    { productSort: "NAME" },
+    { productPageSize: 101 },
+    { from: "2026-02-30" },
+    { from: "2025-01-01" },
+  ])
+    assert.throws(() => query(q));
+});
+
+test("sale-day boundaries use business timezone, includes last millisecond and excludes next midnight", async () => {
+  try {
+    await pool.query(`INSERT INTO orders SELECT 900,1,1,1,NULL,0,NOW(),NOW(),NOW(),NOW();
+    INSERT INTO orders SELECT 901,1,1,1,NULL,0,NOW(),NOW(),NOW(),NOW();
+    INSERT INTO orders SELECT 902,1,1,1,NULL,0,NOW(),NOW(),NOW(),NOW();
+    INSERT INTO sales VALUES
+      (900,1,900,1,'2026-12-12 05:00:00','COMPLETED','TABLE','IN_PERSON',1,0,0,0,'COP',1),
+      (901,1,901,1,'2026-12-13 04:59:59.999','COMPLETED','TABLE','IN_PERSON',1,0,0,0,'COP',1),
+      (902,1,902,1,'2026-12-13 05:00:00','COMPLETED','TABLE','IN_PERSON',1,0,0,0,'COP',1);
+    INSERT INTO sale_items VALUES(900,1,900,99,9,'Límite','Prueba',1,1,0,0),(901,1,901,99,9,'Límite','Prueba',1,1,0,0),(902,1,902,99,9,'Límite','Prueba',1,1,0,0);`);
+    const r = await report(
+      "1",
+      query({ from: "2026-12-12", to: "2026-12-12", categoryId: "9" }),
+    );
+    assert.equal(r.summary.orderCount, 2);
+    assert.equal(Number(r.summary.salesTotal), 2);
+    assert.ok(
+      r.analysis.detail.rows[0].soldAt.startsWith("2026-12-13T04:59:59.999"),
+    );
+  } finally {
+    await pool.query(
+      "DELETE FROM sale_items WHERE id>=900;DELETE FROM sales WHERE id>=900;DELETE FROM orders WHERE id>=900",
+    );
+  }
+});
+test("cumulative allocation conserves six decimals across independently filtered products", async () => {
+  try {
+    await pool.query(`INSERT INTO orders SELECT 900,1,1,1,NULL,0,NOW(),NOW(),NOW(),NOW();
+    INSERT INTO sales VALUES(900,1,900,1,'2026-12-03 15:00:00','COMPLETED','TABLE','IN_PERSON',3,0.000001,0,0,'COP',2.999999);
+    INSERT INTO sale_items VALUES(900,1,900,91,9,'A','Prueba',1,1,0,0),(901,1,900,92,9,'B','Prueba',1,1,0,0),(902,1,900,93,9,'C','Prueba',1,1,0,0);`);
+    const amounts = [];
+    for (const productId of ["91", "92", "93"]) {
+      const r = await report("1", query({ productId }));
+      amounts.push(BigInt(r.summary.salesTotal.replace(".", "")));
+    }
+    assert.equal(
+      amounts.reduce((a, b) => a + b, 0n),
+      2999999n,
+    );
+    const r = await report("1", query({ categoryId: "9" }));
+    assert.equal(r.summary.salesTotal, "2.999999");
+  } finally {
+    await pool.query(
+      "DELETE FROM sale_items WHERE id>=900;DELETE FROM sales WHERE id>=900;DELETE FROM orders WHERE id>=900",
+    );
+  }
+});
+test("refund without stock restoration retains cost, unknown restoration cost blocks profit", async () => {
+  try {
+    await pool.query(
+      "UPDATE sale_refund_items SET restore_inventory=FALSE,inventory_movement_id=NULL WHERE id=1",
+    );
+    let r = await report("1", query({ productId: "11" }));
+    assert.equal(Number(r.profitability.costOfGoodsSold), 20);
+    assert.equal(Number(r.profitability.grossProfit), 7);
+    await pool.query(
+      "UPDATE sale_refund_items SET restore_inventory=TRUE,inventory_movement_id=1,cost_amount=NULL WHERE id=1",
+    );
+    r = await report("1", query({ productId: "11" }));
+    assert.equal(r.profitability.costOfGoodsSold, null);
+    assert.equal(r.profitability.grossProfit, null);
+  } finally {
+    await pool.query(
+      "UPDATE sale_refund_items SET restore_inventory=TRUE,inventory_movement_id=1,cost_amount=10 WHERE id=1",
+    );
+  }
+});
+test("successful HTTP export has XLSX MIME type and attachment; invalid scope cannot export", async () => {
+  const qs = "?from=2026-12-01&to=2026-12-12&categoryId=1";
+  const response = await fetch(
+    base + "/api/sales-reports/history/export" + qs,
+    { headers: { authorization: "admin" } },
+  );
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /spreadsheetml/);
+  assert.match(response.headers.get("content-disposition"), /attachment/);
+  const wb = new Workbook();
+  await wb.xlsx.load(Buffer.from(await response.arrayBuffer()));
+  assert.equal(wb.getWorksheet("Detalle").rowCount, 3);
+  const bad = await fetch(
+    base + "/api/sales-reports/history/export" + qs + "&locationId=3",
+    { headers: { authorization: "admin" } },
+  );
+  assert.equal(bad.status, 404);
+});
+test("Excel refuses excessive detail instead of silently truncating", async () => {
+  try {
+    await pool.query(`INSERT INTO sale_items(id,business_id,sale_id,product_id,category_id,product_name,category_name,quantity,line_net_total,line_tax_total,cost_total)
+   SELECT 100000+a.n+10*b.n+100*c.n+1000*d.n+10000*e.n,1,1,99,9,'Carga','Prueba',1,1,0,0
+   FROM (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) a
+   CROSS JOIN (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) b
+   CROSS JOIN (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) c
+   CROSS JOIN (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) d
+   CROSS JOIN (SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2) e LIMIT 20001`);
+    await assert.rejects(
+      () => exportReport("1", query({ categoryId: "9" })),
+      (error) => error.code === "SALES_EXPORT_LIMIT_EXCEEDED",
+    );
+  } finally {
+    await pool.query("DELETE FROM sale_items WHERE id>=100000");
+  }
+});
+
+test("ranking aggregates a product across historical categories while table preserves attribution", async () => {
+  try {
+    await pool.query(
+      "INSERT INTO sale_items VALUES(900,1,2,11,2,'Pan otra categoria','Bebidas',2,10,0.8,5)",
+    );
+    const r = await report("1", query());
+    assert.equal(r.topProducts[0].productId, "11");
+    assert.equal(r.topProducts[0].quantitySold, 4);
+    assert.equal(
+      r.analysis.products.rows.filter((p) => p.productId === "11").length,
+      2,
+    );
+    const scoped = await report(
+      "1",
+      query({ categoryId: "1", productId: "11" }),
+    );
+    assert.equal(scoped.summary.unitsSold, 2);
+  } finally {
+    await pool.query("DELETE FROM sale_items WHERE id=900");
+  }
+});

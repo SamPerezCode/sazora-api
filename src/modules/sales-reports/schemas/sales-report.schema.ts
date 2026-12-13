@@ -31,6 +31,13 @@ const salesReportQuerySchema = z
     to: dateStringSchema,
 
     locationId: databaseIdSchema.optional(),
+    categoryId: databaseIdSchema.optional(),
+    productId: databaseIdSchema.optional(),
+    productPage: z.coerce.number().int().min(1).default(1),
+    productPageSize: z.coerce.number().int().min(1).max(100).default(20),
+    detailPage: z.coerce.number().int().min(1).default(1),
+    detailPageSize: z.coerce.number().int().min(1).max(100).default(20),
+    productSort: z.enum(["QUANTITY", "AMOUNT"]).default("QUANTITY"),
 
     serviceType: z.enum(["TABLE", "TAKEAWAY", "DELIVERY"]).optional(),
     sourceChannel: z

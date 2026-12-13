@@ -1,23 +1,14 @@
 import { findLocationById } from "../../locations/repositories/location.repository";
 import { AppError } from "../../../shared/errors/app-error";
-import {
-  findSalesBusinessContext,
-  findSalesByLocation,
-  findSalesByServiceType,
-  findSalesBySourceChannel,
-  findSalesHistory,
-  findSalesSummary,
-  findSalesTopProducts,
-} from "../repositories/sales-report.repository";
+import { findSalesBusinessContext } from "../repositories/sales-report.repository";
+import { readProductSales } from "../repositories/product-sales-report.repository";
 import { createSalesPeriod } from "../sales-period";
 import type {
-  SalesByLocation,
   SalesReport,
   SalesReportFilters,
   SalesReportScope,
 } from "../sales-report.types";
 import type { SalesReportQuery } from "../schemas/sales-report.schema";
-import { findSalesProfitability } from "../repositories/sales-profitability.repository";
 
 const resolveSalesReportScope = async (
   businessId: string,
@@ -58,31 +49,6 @@ const resolveSalesReportScope = async (
   };
 };
 
-const calculateLocationPercentages = (
-  salesTotal: string,
-  records: readonly {
-    locationId: string;
-    locationCode: string;
-    locationName: string;
-    salesTotal: string;
-    orderCount: number;
-    unitsSold: number;
-    servedCustomers: number;
-    averageTicket: string;
-  }[],
-): SalesByLocation[] => {
-  const total = Number(salesTotal);
-
-  return records.map((record) => ({
-    ...record,
-
-    salesPercentage:
-      total === 0
-        ? "0.00"
-        : ((Number(record.salesTotal) / total) * 100).toFixed(2),
-  }));
-};
-
 const resolveSalesReportContext = async (
   businessId: string,
   query: SalesReportQuery,
@@ -103,6 +69,13 @@ const resolveSalesReportContext = async (
 
   const filters: SalesReportFilters = {
     period,
+    ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+    ...(query.productId ? { productId: query.productId } : {}),
+    productPage: query.productPage,
+    productPageSize: query.productPageSize,
+    detailPage: query.detailPage,
+    detailPageSize: query.detailPageSize,
+    productSort: query.productSort,
     page: query.page,
     pageSize: query.pageSize,
     topLimit: query.topLimit,
@@ -143,86 +116,77 @@ const getSalesReport = async (
     query,
   );
 
-  const [
-    summary,
-    profitability,
-    rawByServiceType,
-    rawBySourceChannel,
-    topProducts,
-    history,
-    rawByLocation,
-  ] = await Promise.all([
-    findSalesSummary(businessId, filters),
-    findSalesProfitability(businessId, filters),
-
-    findSalesByServiceType(businessId, filters),
-
-    findSalesBySourceChannel(businessId, filters),
-
-    findSalesTopProducts(businessId, filters),
-
-    findSalesHistory(businessId, filters),
-
-    scope.type === "BUSINESS"
-      ? findSalesByLocation(businessId, filters)
-      : Promise.resolve([]),
-  ]);
-
-  const serviceTotalsByType = new Map(
-    rawByServiceType.map((item) => [item.serviceType, item]),
+  const { analysis, history, topProducts, breakdowns } = await readProductSales(
+    businessId,
+    filters,
   );
-
-  const byServiceType = (["TABLE", "TAKEAWAY", "DELIVERY"] as const).map(
-    (serviceType) =>
-      serviceTotalsByType.get(serviceType) ?? {
-        serviceType,
-        salesTotal: "0.00",
-        orderCount: 0,
-        unitsSold: 0,
-      },
-  );
-
-  const salesTotalsBySourceChannel = new Map(
-    rawBySourceChannel.map((item) => [item.sourceChannel, item]),
-  );
-
-  const bySourceChannel = (
-    ["IN_PERSON", "WHATSAPP", "PHONE", "PUBLIC_MENU"] as const
-  ).map(
-    (sourceChannel) =>
-      salesTotalsBySourceChannel.get(sourceChannel) ?? {
-        sourceChannel,
-        salesTotal: "0.00",
-        orderCount: 0,
-        unitsSold: 0,
-      },
-  );
-
-  const byLocation =
-    scope.type === "BUSINESS"
-      ? calculateLocationPercentages(summary.salesTotal, rawByLocation)
-      : [];
-
+  const totals = analysis.summary;
   return {
     generatedAt: new Date(),
     business,
     scope,
-
-    period: {
-      from: period.from,
-      to: period.to,
-      timezone: period.timezone,
+    period: { from: period.from, to: period.to, timezone: period.timezone },
+    summary: {
+      salesTotal: totals.salesTotal,
+      orderCount: totals.orderCount,
+      unitsSold: totals.quantitySold,
+      averageTicket: totals.averageTicket,
     },
-
-    summary,
-    byServiceType,
-    bySourceChannel,
-    byLocation,
-    topProducts,
+    profitability: {
+      dateBasis: "SOLD_AT",
+      netSalesBeforeRefunds: totals.netSalesBeforeRefunds,
+      refundedNetAmount: totals.refundedNetAmount,
+      effectiveNetSales: totals.effectiveNetSales,
+      costOfGoodsSold: totals.costOfGoodsSold,
+      grossProfit: totals.grossProfit,
+      grossMarginPercentage: totals.grossMarginPercentage,
+      unknownCostLineCount: totals.unknownCostLineCount,
+    },
+    byServiceType: (["TABLE", "TAKEAWAY", "DELIVERY"] as const).map(
+      (serviceType) => {
+        const r = breakdowns.service?.find((r) => r.key === serviceType);
+        return {
+          serviceType,
+          salesTotal: r?.salesTotal ?? "0.000000",
+          orderCount: r?.orderCount ?? 0,
+          unitsSold: r?.quantitySold ?? 0,
+        };
+      },
+    ),
+    bySourceChannel: (
+      ["IN_PERSON", "WHATSAPP", "PHONE", "PUBLIC_MENU"] as const
+    ).map((sourceChannel) => {
+      const r = breakdowns.channel?.find((r) => r.key === sourceChannel);
+      return {
+        sourceChannel,
+        salesTotal: r?.salesTotal ?? "0.000000",
+        orderCount: r?.orderCount ?? 0,
+        unitsSold: r?.quantitySold ?? 0,
+      };
+    }),
+    byLocation: (breakdowns.location ?? []).map((r) => ({
+      locationId: r.key,
+      locationName: r.name,
+      locationCode: r.code,
+      salesTotal: r.salesTotal,
+      orderCount: r.orderCount,
+      unitsSold: r.quantitySold,
+      servedCustomers: Number(r.servedCustomers),
+      averageTicket: r.averageTicket,
+      salesPercentage: Number(totals.salesTotal)
+        ? ((Number(r.salesTotal) * 100) / Number(totals.salesTotal)).toFixed(2)
+        : "0.00",
+    })),
+    topProducts: topProducts.map((r) => ({
+      productId: r.productId,
+      productName: r.productName,
+      quantitySold: r.quantitySold,
+      orderCount: r.orderCount,
+      salesTotal: r.salesTotal,
+    })),
     history,
-    profitability,
-
-    financialSource: "CLOSED_ORDERS",
+    analysis,
+    financialSource: "SALES",
   };
 };
 

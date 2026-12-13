@@ -47,7 +47,7 @@ const getSalesReportController: RequestHandler = async (request, response) => {
     ...(locationId ? { locationId } : {}),
   });
 
-  response.status(200).json({
+  response.set("Cache-Control", "private, no-store").status(200).json({
     status: "success",
     data: report,
   });
