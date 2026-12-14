@@ -171,8 +171,8 @@ test("product sorting and independent pagination do not change summaries; export
     workbook.worksheets.map((s) => s.name),
     ["Resumen", "Por producto", "Detalle"],
   );
-  assert.equal(workbook.getWorksheet("Por producto").rowCount, 3);
-  assert.equal(workbook.getWorksheet("Detalle").rowCount, 3);
+  assert.equal(workbook.getWorksheet("Por producto").rowCount, 5);
+  assert.equal(workbook.getWorksheet("Detalle").rowCount, 5);
   const sheet = workbook.getWorksheet("Por producto");
   assert.equal(sheet.getRow(2).getCell(1).value, "11");
   assert.equal(typeof sheet.getRow(2).getCell(9).value, "number");
@@ -181,6 +181,63 @@ test("product sorting and independent pagination do not change summaries; export
     .getRows(1, 40)
     .find((row) => row.getCell(1).value === "Importe vendido con impuestos");
   assert.equal(amountRow.getCell(2).value, Number(r.summary.salesTotal));
+});
+
+test("Excel styles every table cell, adds exact totals and never sums repeated sale counts or margins", async () => {
+  const workbook = new Workbook();
+  await workbook.xlsx.load(await exportReport("1", query()));
+  const products = workbook.getWorksheet("Por producto");
+  const totalRow = products.rowCount - 1;
+  assert.equal(products.getCell(totalRow, 1).value, "TOTAL GENERAL");
+  assert.equal(
+    products.getCell(totalRow, 5).value.formula,
+    `SUM(E2:E${totalRow - 1})`,
+  );
+  assert.equal(products.getCell(totalRow, 5).value.result, 6);
+  assert.equal(products.getCell(totalRow, 8).value.result, 2);
+  assert.match(products.getCell(totalRow, 8).value.formula, /^'Resumen'!B\d+$/);
+  assert.equal(products.getCell(totalRow, 17).value, null);
+  assert.equal(products.getCell(totalRow, 19).value, null);
+  assert.equal(products.getCell(2, 5).numFmt, "#,##0");
+  assert.equal(products.getCell(2, 9).numFmt, "#,##0.00;[Red](#,##0.00)");
+  for (const sheet of workbook.worksheets) {
+    assert.equal(sheet.getCell(2, 1).border.bottom.style, "thin");
+    assert.equal(
+      sheet.getCell(2, sheet.columnCount).border.right.style,
+      "thin",
+    );
+    assert.notEqual(
+      sheet.getCell(2, 1).fill.fgColor.argb,
+      sheet.getCell(3, 1).fill.fgColor.argb,
+    );
+  }
+  assert.equal(products.getCell(totalRow, 9).border.top.style, "medium");
+  assert.equal(products.getCell(totalRow, 9).border.bottom.style, "double");
+  assert.equal(products.autoFilter, `A1:T${totalRow - 1}`);
+  assert.equal(products.views[0].xSplit, 2);
+  const filtered = new Workbook();
+  await filtered.xlsx.load(await exportReport("1", query({ categoryId: "1" })));
+  const filteredProducts = filtered.getWorksheet("Por producto");
+  assert.equal(filteredProducts.getCell(4, 19).value.result, 56.14);
+  assert.match(
+    filteredProducts.getCell(4, 19).value.formula,
+    /^'Resumen'!B\d+$/,
+  );
+  assert.equal(filteredProducts.getCell(4, 9).value.result, 91.2);
+});
+
+test("empty Excel reports retain zero totals and undefined margin without inverted SUM ranges", async () => {
+  const workbook = new Workbook();
+  await workbook.xlsx.load(
+    await exportReport("1", query({ productId: "99999" })),
+  );
+  const sheet = workbook.getWorksheet("Por producto");
+  assert.equal(sheet.rowCount, 3);
+  assert.equal(sheet.getCell("A2").value, "TOTAL GENERAL");
+  assert.equal(sheet.getCell("E2").value, 0);
+  assert.equal(sheet.getCell("I2").value, 0);
+  assert.equal(sheet.getCell("S2").value, null);
+  assert.match(sheet.getCell("H2").formula, /^'Resumen'!B\d+$/);
 });
 test("location, channel, employee filters and authorization apply equally to report/export", async () => {
   const r = await report(
@@ -310,7 +367,7 @@ test("successful HTTP export has XLSX MIME type and attachment; invalid scope ca
   assert.match(response.headers.get("content-disposition"), /attachment/);
   const wb = new Workbook();
   await wb.xlsx.load(Buffer.from(await response.arrayBuffer()));
-  assert.equal(wb.getWorksheet("Detalle").rowCount, 3);
+  assert.equal(wb.getWorksheet("Detalle").rowCount, 5);
   const bad = await fetch(
     base + "/api/sales-reports/history/export" + qs + "&locationId=3",
     { headers: { authorization: "admin" } },

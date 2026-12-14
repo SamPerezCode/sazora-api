@@ -210,6 +210,19 @@ precisión de 15 dígitos significativos de Excel; si no, texto para conservarlo
 Desconocidos se escriben vacíos, con advertencia de cobertura. Encabezados fijos,
 autofiltros y formato de impresión horizontal para tablas.
 
+Presentación: bordes finos en el rango usado, filas alternadas, cantidades enteras,
+importes con dos decimales visibles (sin redondear los datos guardados), porcentajes
+con símbolo y resultados destacados en Resumen. “Por producto” y “Detalle” incluyen
+una fila **TOTAL GENERAL**, fuera del autofiltro de datos. Los valores aditivos
+usan SUM sobre el detalle cuando se conserva la precisión numérica; ventas únicas
+y margen global enlazan al Resumen para no duplicar ventas ni sumar porcentajes.
+Los totales de costo/utilidad/margen permanecen vacíos cuando faltan costos.
+Los totales corresponden al filtro completo exportado, no a los filtros locales
+que el lector pueda aplicar posteriormente dentro de Excel.
+
+Muestra ficticia, sin base de datos:
+`node --import tsx src/scripts/generate-sales-excel-preview.ts`.
+
 Máximo 20.000 líneas de detalle. Si se supera, **422
 SALES_EXPORT_LIMIT_EXCEEDED** con mensaje para reducir periodo/filtros; no devuelve
 un archivo truncado. Las validaciones de negocio/sede y permiso son compartidas
