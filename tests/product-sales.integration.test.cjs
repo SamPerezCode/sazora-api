@@ -12,7 +12,12 @@ let database, pool, server, base, report, exportReport, schema;
 const auth = {
   businessId: "1",
   membershipId: "1",
-  permissions: ["sales.reports.read"],
+  permissions: [
+    "sales.reports.read",
+    "inventory.reports.read",
+    "inventory.movements.create",
+    "inventory.movements.read",
+  ],
   locationAccess: {
     hasGlobalAccess: true,
     defaultLocationId: "1",
@@ -78,6 +83,20 @@ before(
     await pool.query(
       readFileSync(path.join(__dirname, "fixtures/product-sales.sql"), "utf8"),
     );
+    await pool.query(
+      readFileSync(path.join(__dirname, "fixtures/waste-report.sql"), "utf8"),
+    );
+    await pool.query(
+      readFileSync(
+        path.join(
+          __dirname,
+          "../src/database/migrations/087_inventory_waste_reporting.sql",
+        ),
+        "utf8",
+      ),
+    );
+    await pool.query(`INSERT INTO inventory_items(id,business_id,name,item_type,base_unit,current_stock) VALUES(101,1,'Pan de queso','FINISHED_GOOD','UNIT',20),(102,1,'Harina','RAW_MATERIAL','KILOGRAM',2);
+      INSERT INTO inventory_location_balances(business_id,location_id,inventory_item_id,current_stock,average_unit_cost,inventory_value,valuation_status) VALUES(1,1,101,20,1000,20000,'VALUED');`);
     report = load(
       "modules/sales-reports/services/sales-report.service.ts",
     ).getSalesReport;
@@ -88,9 +107,20 @@ before(
       "modules/sales-reports/schemas/sales-report.schema.ts",
     ).salesReportQuerySchema;
     const app = express();
+    app.use(express.json());
     app.use(
       "/api/sales-reports",
       load("modules/sales-reports/sales-report.routes.ts").salesReportRouter,
+    );
+    app.use(
+      "/api/inventory-reports",
+      load("modules/inventory-reports/inventory-report.routes.ts")
+        .inventoryReportRouter,
+    );
+    app.use(
+      "/api/inventory-movements",
+      load("modules/inventory-movements/inventory-movement.routes.ts")
+        .inventoryMovementRouter,
     );
     app.use((err, _req, res, _next) =>
       res
@@ -411,5 +441,202 @@ test("ranking aggregates a product across historical categories while table pres
     assert.equal(scoped.summary.unitsSold, 2);
   } finally {
     await pool.query("DELETE FROM sale_items WHERE id=900");
+  }
+});
+
+test("waste withdraws stock at recorded cost, persists reason and reduces only comparable profitability", async () => {
+  const response = await fetch(base + "/api/inventory-movements", {
+    method: "POST",
+    headers: { authorization: "admin", "Content-Type": "application/json" },
+    body: JSON.stringify({
+      locationId: "1",
+      movementType: "WASTE",
+      wasteReasonCode: "QUALITY_LOSS",
+      notes: "Panes que perdieron calidad",
+      lines: [{ inventoryItemId: "101", direction: "OUT", quantity: "5" }],
+    }),
+  });
+  const created = await response.json();
+  assert.equal(response.status, 201, JSON.stringify(created));
+  const id = created.data.movement.id;
+  assert.equal(created.data.movement.wasteReasonCode, "QUALITY_LOSS");
+  assert.equal(Number(created.data.movement.lines[0].totalCost), 5000);
+  assert.equal(Number(created.data.movement.lines[0].balanceAfter), 15);
+  await pool.execute(
+    "UPDATE inventory_movements SET created_at='2026-12-10 15:00:00' WHERE id=?",
+    [id],
+  );
+  await pool.query("UPDATE sale_items SET cost_total=10 WHERE id=2");
+  const waste = load(
+    "modules/inventory-reports/services/waste-report.service.ts",
+  ).getWasteReport;
+  try {
+    const r = await report("1", query());
+    assert.equal(r.profitability.wasteAdjustment.status, "AVAILABLE");
+    assert.equal(Number(r.profitability.wasteAdjustment.lossCost), 5000);
+    assert.equal(
+      Number(r.profitability.wasteAdjustment.profitAfterWaste),
+      Number(r.profitability.grossProfit) - 5000,
+    );
+    for (const filter of [
+      { productId: "11" },
+      { categoryId: "1" },
+      { sourceChannel: "IN_PERSON" },
+      { serviceType: "TABLE" },
+      { openedByMembershipId: "1" },
+    ]) {
+      const filtered = await report("1", query(filter));
+      assert.equal(
+        filtered.profitability.wasteAdjustment.status,
+        "NOT_COMPARABLE",
+      );
+      assert.equal(
+        filtered.profitability.wasteAdjustment.profitAfterWaste,
+        null,
+      );
+    }
+    const w = await waste("1", {
+      from: "2026-12-01",
+      to: "2026-12-12",
+      page: 1,
+      pageSize: 1,
+    });
+    assert.equal(Number(w.summary.lossCost), 5000);
+    assert.equal(w.history.rows[0].reasonCode, "QUALITY_LOSS");
+    assert.equal(Number(w.byUnit[0].quantity), 5);
+    assert.equal(w.byUnit[0].baseUnit, "UNIT");
+    const f = await waste("1", {
+      from: "2026-12-01",
+      to: "2026-12-12",
+      reasonCode: "DAMAGED",
+      page: 1,
+      pageSize: 20,
+    });
+    assert.equal(f.summary.lineCount, 0);
+    const other = await waste("2", {
+      from: "2026-12-01",
+      to: "2026-12-12",
+      page: 1,
+      pageSize: 20,
+    });
+    assert.equal(other.summary.lineCount, 0);
+    const denied = await fetch(
+      base +
+        "/api/inventory-reports/waste?from=2026-12-01&to=2026-12-12&locationId=2",
+      { headers: { authorization: "restricted" } },
+    );
+    assert.equal(denied.status, 403);
+    const x = await fetch(
+      base +
+        "/api/inventory-reports/waste/export?from=2026-12-01&to=2026-12-12",
+      { headers: { authorization: "admin" } },
+    );
+    assert.equal(x.status, 200);
+    const book = new Workbook();
+    await book.xlsx.load(Buffer.from(await x.arrayBuffer()));
+    assert.equal(book.getWorksheet("Detalle").getCell("I3").value, 5000);
+    const state = await waste("1", {
+      from: "2026-12-01",
+      to: "2026-12-12",
+      inventoryItemId: "101",
+      page: 1,
+      pageSize: 20,
+    });
+    assert.equal(state.summary.lineCount, 1);
+    // Neither current cost changes nor later reads revalue the original waste line.
+    await pool.query(
+      "UPDATE inventory_location_balances SET average_unit_cost=2000 WHERE inventory_item_id=101",
+    );
+    assert.equal(
+      Number(
+        (
+          await waste("1", {
+            from: "2026-12-01",
+            to: "2026-12-12",
+            page: 1,
+            pageSize: 20,
+          })
+        ).summary.lossCost,
+      ),
+      5000,
+    );
+  } finally {
+    await pool.query("UPDATE sale_items SET cost_total=NULL WHERE id=2");
+    await pool.execute(
+      "DELETE FROM inventory_movement_lines WHERE movement_id=?",
+      [id],
+    );
+    await pool.execute("DELETE FROM inventory_movements WHERE id=?", [id]);
+  }
+});
+
+test("legacy waste is unclassified, unknown costs stay unknown and different units never share a quantity total", async () => {
+  const waste = load(
+    "modules/inventory-reports/services/waste-report.service.ts",
+  ).getWasteReport;
+  await pool.query(`INSERT INTO inventory_movements(id,business_id,location_id,movement_type,notes,created_by_membership_id,created_at) VALUES
+    (9001,1,1,'WASTE','Historical loss',1,'2026-12-11 15:00:00'),(9002,1,1,'WASTE','Known loss',1,'2026-12-11 15:00:00'),(9003,1,1,'ADJUSTMENT','Not waste',1,'2026-12-11 15:00:00'),(9004,1,1,'WASTE','Outside period',1,'2026-12-13 05:00:00');
+    INSERT INTO inventory_movement_lines(business_id,movement_id,inventory_item_id,direction,quantity,total_cost,cost_status) VALUES
+      (1,9001,102,'OUT',0.25,NULL,'UNVALUED_LEGACY'),(1,9002,101,'OUT',2,2000,'VALUED'),(1,9003,101,'OUT',5,9000,'VALUED'),(1,9004,101,'OUT',5,9000,'VALUED');`);
+  try {
+    const r = await waste("1", {
+      from: "2026-12-01",
+      to: "2026-12-12",
+      page: 1,
+      pageSize: 1,
+    });
+    assert.equal(r.summary.lineCount, 2);
+    assert.equal(r.summary.lossCost, null);
+    assert.equal(Number(r.summary.knownLossCost), 2000);
+    assert.equal(r.summary.unvaluedLineCount, 1);
+    assert.deepEqual(
+      r.byUnit.map((u) => u.baseUnit),
+      ["KILOGRAM", "UNIT"],
+    );
+    assert.equal(r.byReason[0].reasonCode, "UNSPECIFIED");
+    assert.equal(r.history.pagination.total, 2);
+    const sales = await report("1", query());
+    assert.equal(
+      sales.profitability.wasteAdjustment.status,
+      "INCOMPLETE_COSTS",
+    );
+    assert.equal(sales.profitability.wasteAdjustment.profitAfterWaste, null);
+    const s = load(
+      "modules/inventory-movements/schemas/inventory-movement.schema.ts",
+    ).createInventoryMovementSchema;
+    const valid = {
+      locationId: "1",
+      movementType: "WASTE",
+      notes: "Reason",
+      lines: [{ inventoryItemId: "101", direction: "OUT", quantity: "1" }],
+    };
+    assert.equal(
+      s.safeParse({ ...valid, wasteReasonCode: "DAMAGED" }).success,
+      true,
+    );
+    assert.equal(
+      s.safeParse({
+        ...valid,
+        movementType: "ADJUSTMENT",
+        wasteReasonCode: "DAMAGED",
+      }).success,
+      false,
+    );
+    assert.equal(
+      s.safeParse({ ...valid, wasteReasonCode: "UNSPECIFIED" }).success,
+      false,
+    );
+    assert.equal(s.safeParse({ ...valid, notes: "" }).success, false);
+    assert.equal(
+      s.safeParse({
+        ...valid,
+        lines: [{ inventoryItemId: "101", direction: "IN", quantity: "1" }],
+      }).success,
+      false,
+    );
+  } finally {
+    await pool.query(
+      "DELETE FROM inventory_movement_lines WHERE movement_id>=9001;DELETE FROM inventory_movements WHERE id>=9001",
+    );
   }
 });

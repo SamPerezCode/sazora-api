@@ -171,6 +171,15 @@ before(
         "utf8",
       ),
     );
+    await pool.query(
+      readFileSync(
+        path.join(
+          __dirname,
+          "../src/database/migrations/087_inventory_waste_reporting.sql",
+        ),
+        "utf8",
+      ),
+    );
     quick = load(
       "modules/production/repositories/valued-production.repository.ts",
     );

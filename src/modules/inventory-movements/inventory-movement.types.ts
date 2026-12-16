@@ -28,6 +28,11 @@ type NewInventoryMovementLine = Readonly<{
 type CreateInventoryMovementData = Readonly<{
   locationId: string;
   movementType: ManualInventoryMovementType;
+  wasteReasonCode?:
+    | import("zod").infer<
+        typeof import("./schemas/waste-reason.schema").wasteReasonSchema
+      >
+    | undefined;
   returnKind: InventoryReturnKind | null;
   externalReference: string | null;
   notes: string;
@@ -81,6 +86,7 @@ type InventoryMovement = Readonly<{
   location: InventoryMovementLocation | null;
 
   movementType: InventoryMovementType;
+  wasteReasonCode?: string | null;
   returnKind: InventoryReturnKind | null;
 
   sourceType: string | null;

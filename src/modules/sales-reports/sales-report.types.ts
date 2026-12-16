@@ -139,6 +139,7 @@ type SalesHistoryResult = Readonly<{
 }>;
 
 type SalesProfitability = Readonly<{
+  wasteAdjustment?: import("../inventory-reports/repositories/waste-report.repository").WasteAdjustment;
   dateBasis: "SOLD_AT";
   netSalesBeforeRefunds: string;
   refundedNetAmount: string;

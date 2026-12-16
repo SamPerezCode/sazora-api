@@ -6,6 +6,10 @@ import type {
   SalesHistoryItem,
 } from "../sales-report.types";
 import { buildFinancialSalesWhere } from "./sales-profitability.repository";
+import {
+  findWasteAdjustment,
+  type WasteAdjustment,
+} from "../../inventory-reports/repositories/waste-report.repository";
 
 interface Totals {
   quantitySold: number;
@@ -54,6 +58,7 @@ type History = SalesHistoryItem & {
   effectiveTotal: string;
 };
 interface ProductSalesAnalysis {
+  wasteAdjustment?: WasteAdjustment;
   dateBasis: "SOLD_AT";
   categoryBasis: "SALE_SNAPSHOT";
   refundBasis: "ALL_RECORDED_REFUNDS_OF_SELECTED_SALES";
@@ -313,6 +318,12 @@ const readOnConnection = async (
     [...options.values, ...(filters.categoryId ? [filters.categoryId] : [])],
   );
   const analysis: ProductSalesAnalysis = {
+    wasteAdjustment: await findWasteAdjustment(
+      connection,
+      businessId,
+      filters,
+      total!.grossProfit,
+    ),
     dateBasis: "SOLD_AT",
     categoryBasis: "SALE_SNAPSHOT",
     refundBasis: "ALL_RECORDED_REFUNDS_OF_SELECTED_SALES",

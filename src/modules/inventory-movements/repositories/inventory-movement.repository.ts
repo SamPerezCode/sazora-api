@@ -19,6 +19,7 @@ type MovementRow = RowDataPacket & {
   locationName: string | null;
 
   movementType: InventoryMovementType;
+  wasteReasonCode: string | null;
   returnKind: InventoryReturnKind | null;
 
   sourceType: string | null;
@@ -73,6 +74,7 @@ const movementSelect = `
     bl.name AS locationName,
 
     im.movement_type AS movementType,
+    im.waste_reason_code AS wasteReasonCode,
     im.return_kind AS returnKind,
 
     im.source_type AS sourceType,
@@ -118,6 +120,7 @@ const mapMovementRow = (
       : null,
 
   movementType: row.movementType,
+  wasteReasonCode: row.wasteReasonCode,
   returnKind: row.returnKind,
 
   sourceType: row.sourceType,
@@ -310,6 +313,7 @@ const findInventoryMovements = async (
         : null,
 
     movementType: row.movementType,
+    wasteReasonCode: row.wasteReasonCode,
     returnKind: row.returnKind,
 
     sourceType: row.sourceType,

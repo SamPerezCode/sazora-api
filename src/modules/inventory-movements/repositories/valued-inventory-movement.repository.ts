@@ -370,6 +370,12 @@ const createValuedInventoryMovementRecord = async (
     );
 
     const movementId = movementResult.insertId.toString();
+    if (data.movementType === "WASTE") {
+      await connection.execute(
+        "UPDATE inventory_movements SET waste_reason_code=? WHERE business_id=? AND id=?",
+        [data.wasteReasonCode ?? "OTHER", businessId, movementId],
+      );
+    }
 
     for (const line of data.lines) {
       const balance = balanceByItemId.get(line.inventoryItemId);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { wasteReasonSchema } from "../../inventory-movements/schemas/waste-reason.schema";
 
 const databaseIdSchema = z
   .string()
@@ -64,6 +65,22 @@ const inventorySummaryQuerySchema = z
     locationId: databaseIdSchema.optional(),
   })
   .strict();
+
+const inventoryWasteQuerySchema = z
+  .object({
+    from: dateStringSchema,
+    to: dateStringSchema,
+    locationId: databaseIdSchema.optional(),
+    inventoryItemId: databaseIdSchema.optional(),
+    reasonCode: z
+      .enum([...wasteReasonSchema.options, "UNSPECIFIED"])
+      .optional(),
+    ...paginationSchema,
+  })
+  .strict()
+  .superRefine(validatePeriod);
+export { inventoryWasteQuerySchema };
+export type InventoryWasteQuery = z.infer<typeof inventoryWasteQuerySchema>;
 
 const inventoryKardexQuerySchema = z
   .object({

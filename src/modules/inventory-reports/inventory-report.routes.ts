@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { handleWasteReport } from "./controllers/waste-report.controller";
 
 import { authenticate } from "../auth/middlewares/authenticate.middleware";
 import { authorizePermissions } from "../auth/middlewares/authorize-permissions.middleware";
@@ -12,6 +13,18 @@ import {
 } from "./controllers/inventory-report.controller";
 
 const inventoryReportRouter = Router();
+inventoryReportRouter.get(
+  "/waste/export",
+  authenticate,
+  authorizePermissions("inventory.reports.read"),
+  handleWasteReport(true),
+);
+inventoryReportRouter.get(
+  "/waste",
+  authenticate,
+  authorizePermissions("inventory.reports.read"),
+  handleWasteReport(false),
+);
 
 inventoryReportRouter.get(
   "/summary",

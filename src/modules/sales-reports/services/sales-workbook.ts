@@ -134,6 +134,25 @@ const buildSalesReportWorkbook = (
       "Cobertura de costos",
       "Costo, utilidad y margen sin calcular donde faltan costos.",
     ]);
+  if (analysis.wasteAdjustment) {
+    const adjustment = analysis.wasteAdjustment;
+    summary
+      .addRow(["Mermas y desperdicios al costo", amount(adjustment.lossCost)])
+      .getCell(2).numFmt = MONEY_FORMAT;
+    summary
+      .addRow([
+        "Resultado después de mermas",
+        amount(adjustment.profitAfterWaste),
+      ])
+      .getCell(2).numFmt = MONEY_FORMAT;
+    if (adjustment.status !== "AVAILABLE")
+      summary.addRow([
+        "Alcance de mermas",
+        adjustment.status === "NOT_COMPARABLE"
+          ? "No atribuible a filtros de producto, categoría, modalidad, canal o vendedor."
+          : "Faltan costos para calcular el resultado completo.",
+      ]);
+  }
   const products = workbook.addWorksheet("Por producto");
   const detail = workbook.addWorksheet("Detalle");
   products.columns = [

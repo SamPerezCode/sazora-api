@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { wasteReasonSchema } from "./waste-reason.schema";
 
 const databaseIdSchema = z
   .string()
@@ -59,6 +60,7 @@ const createInventoryMovementSchema = z
     locationId: databaseIdSchema,
 
     movementType: z.enum(["ADJUSTMENT", "WASTE", "RETURN"]),
+    wasteReasonCode: wasteReasonSchema.optional(),
 
     returnKind: z
       .enum(["CUSTOMER_RETURN", "SUPPLIER_RETURN"])
@@ -91,6 +93,13 @@ const createInventoryMovementSchema = z
   })
   .strict()
   .superRefine((data, context) => {
+    if (data.movementType !== "WASTE" && data.wasteReasonCode !== undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["wasteReasonCode"],
+        message: "El motivo de merma solo aplica a desperdicios",
+      });
+    }
     const itemIds = data.lines.map((line) => line.inventoryItemId);
 
     if (new Set(itemIds).size !== itemIds.length) {

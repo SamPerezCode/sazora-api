@@ -227,6 +227,8 @@ const getInventoryReconciliationReport = async (businessId: string) => {
 };
 
 export {
+  resolveScope,
+  validateInventoryItem,
   getInventoryKardexReport,
   getInventoryPurchaseReport,
   getInventorySummaryReport,

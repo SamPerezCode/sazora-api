@@ -133,6 +133,9 @@ const getSalesReport = async (
       averageTicket: totals.averageTicket,
     },
     profitability: {
+      ...(analysis.wasteAdjustment
+        ? { wasteAdjustment: analysis.wasteAdjustment }
+        : {}),
       dateBasis: "SOLD_AT",
       netSalesBeforeRefunds: totals.netSalesBeforeRefunds,
       refundedNetAmount: totals.refundedNetAmount,
