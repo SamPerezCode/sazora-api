@@ -29,3 +29,6 @@ uploads/
 
 # Generated previews and downloadable samples
 outputs/
+
+# Private database backups and maintenance evidence
+backups/
