@@ -1,4 +1,5 @@
-FROM node:22-bookworm-slim AS build
+# Docker Official Image mirror; avoids depending on Docker Hub authentication in CI.
+FROM public.ecr.aws/docker/library/node:22-bookworm-slim AS build
 
 WORKDIR /app
 
@@ -12,7 +13,7 @@ RUN npm run build
 RUN npm prune --omit=dev
 
 
-FROM node:22-bookworm-slim AS production
+FROM public.ecr.aws/docker/library/node:22-bookworm-slim AS production
 
 ENV NODE_ENV=production
 ENV PORT=3000
