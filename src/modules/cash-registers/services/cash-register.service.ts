@@ -9,8 +9,13 @@ import {
   findCashRegisterByLocationAndCode,
   findCashRegisters,
   insertCashRegister,
+  updateCashRegisterNameById,
+  findCashRegisterById,
 } from "../repositories/cash-register.repository";
-import type { CreateCashRegisterInput } from "../schemas/cash-register.schema";
+import type {
+  CreateCashRegisterInput,
+  RenameCashRegisterInput,
+} from "../schemas/cash-register.schema";
 
 const listCashRegisters = async (
   businessId: string,
@@ -62,4 +67,36 @@ const createCashRegister = async (
   return insertCashRegister(businessId, data);
 };
 
-export { createCashRegister, listCashRegisters };
+const getCashRegister = async (
+  businessId: string,
+  cashRegisterId: string,
+): Promise<CashRegister> => {
+  const current = await findCashRegisterById(businessId, cashRegisterId);
+  if (!current) {
+    throw new AppError("La caja no existe", 404, "CASH_REGISTER_NOT_FOUND");
+  }
+  return current;
+};
+
+const renameCashRegister = async (
+  businessId: string,
+  cashRegisterId: string,
+  input: RenameCashRegisterInput,
+): Promise<CashRegister> => {
+  const updated = await updateCashRegisterNameById(
+    businessId,
+    cashRegisterId,
+    input.name,
+  );
+  if (!updated) {
+    throw new AppError("La caja no existe", 404, "CASH_REGISTER_NOT_FOUND");
+  }
+  return updated;
+};
+
+export {
+  createCashRegister,
+  listCashRegisters,
+  getCashRegister,
+  renameCashRegister,
+};

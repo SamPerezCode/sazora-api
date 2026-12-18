@@ -5,10 +5,14 @@ import { AppError } from "../../../shared/errors/app-error";
 import {
   cashRegisterQuerySchema,
   createCashRegisterSchema,
+  cashRegisterIdParamsSchema,
+  renameCashRegisterSchema,
 } from "../schemas/cash-register.schema";
 import {
   createCashRegister,
   listCashRegisters,
+  getCashRegister,
+  renameCashRegister,
 } from "../services/cash-register.service";
 
 const requireAuth = (
@@ -107,4 +111,25 @@ const createCashRegisterController: RequestHandler = async (
   });
 };
 
-export { createCashRegisterController, listCashRegistersController };
+const renameCashRegisterController: RequestHandler = async (
+  request,
+  response,
+) => {
+  const auth = requireAuth(request);
+  const { cashRegisterId } = cashRegisterIdParamsSchema.parse(request.params);
+  const input = renameCashRegisterSchema.parse(request.body);
+  const current = await getCashRegister(auth.businessId, cashRegisterId);
+  resolveLocationScope(auth, current.locationId);
+  const cashRegister = await renameCashRegister(
+    auth.businessId,
+    cashRegisterId,
+    input,
+  );
+  response.status(200).json({ status: "success", data: { cashRegister } });
+};
+
+export {
+  createCashRegisterController,
+  listCashRegistersController,
+  renameCashRegisterController,
+};

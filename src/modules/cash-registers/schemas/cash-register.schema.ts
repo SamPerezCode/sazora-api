@@ -49,6 +49,21 @@ const cashRegisterQuerySchema = z
 type CreateCashRegisterInput = z.infer<typeof createCashRegisterSchema>;
 type CashRegisterQuery = z.infer<typeof cashRegisterQuerySchema>;
 
-export { cashRegisterQuerySchema, createCashRegisterSchema };
+const cashRegisterIdParamsSchema = z.object({
+  cashRegisterId: databaseIdSchema,
+});
+const renameCashRegisterSchema = createCashRegisterSchema.pick({ name: true });
+type RenameCashRegisterInput = z.infer<typeof renameCashRegisterSchema>;
 
-export type { CashRegisterQuery, CreateCashRegisterInput };
+export {
+  cashRegisterQuerySchema,
+  createCashRegisterSchema,
+  cashRegisterIdParamsSchema,
+  renameCashRegisterSchema,
+};
+
+export type {
+  CashRegisterQuery,
+  CreateCashRegisterInput,
+  RenameCashRegisterInput,
+};

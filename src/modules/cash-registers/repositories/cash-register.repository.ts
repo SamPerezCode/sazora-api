@@ -164,9 +164,22 @@ const insertCashRegister = async (
   return cashRegister;
 };
 
+const updateCashRegisterNameById = async (
+  businessId: string,
+  cashRegisterId: string,
+  name: string,
+): Promise<CashRegister | null> => {
+  await databasePool.execute<ResultSetHeader>(
+    "UPDATE cash_registers SET name = ? WHERE business_id = ? AND id = ?",
+    [name, businessId, cashRegisterId],
+  );
+  return findCashRegisterById(businessId, cashRegisterId);
+};
+
 export {
   findCashRegisterById,
   findCashRegisterByLocationAndCode,
   findCashRegisters,
   insertCashRegister,
+  updateCashRegisterNameById,
 };
