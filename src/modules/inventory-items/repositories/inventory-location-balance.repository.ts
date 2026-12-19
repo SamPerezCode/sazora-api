@@ -230,8 +230,9 @@ const findInventoryLocationBalance = async (
   businessId: string,
   locationId: string,
   inventoryItemId: string,
+  db: Pick<PoolConnection, "execute"> = databasePool,
 ): Promise<InventoryLocationBalance | null> => {
-  const [rows] = await databasePool.execute<InventoryLocationBalanceRow[]>(
+  const [rows] = await db.execute<InventoryLocationBalanceRow[]>(
     `
         ${balanceSelect}
 
@@ -490,6 +491,7 @@ const valueInitialInventoryBalance = async (
 };
 
 export {
+  findValuationEventById,
   findInventoryLocationBalance,
   findInventoryLocationBalances,
   valueInitialInventoryBalance,

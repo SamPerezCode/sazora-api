@@ -15,6 +15,11 @@ import {
 } from "../services/inventory-location-balance.service";
 import { resolveAssignedInventoryLocation } from "../services/inventory-location-access.service";
 import { resolveProductionInventoryLocation } from "../services/production-inventory-access.service";
+import { inventoryCostCorrectionSchema } from "../schemas/inventory-cost-correction.schema";
+import {
+  correctInventoryCost,
+  listInventoryValuationEvents,
+} from "../services/inventory-cost-correction.service";
 
 const requireAuth = (request: Parameters<RequestHandler>[0]) => {
   if (!request.auth) {
@@ -105,7 +110,49 @@ const valueInitialInventoryController: RequestHandler = async (
   });
 };
 
+const correctInventoryCostController: RequestHandler = async (
+  request,
+  response,
+) => {
+  const auth = requireAuth(request);
+  const params = inventoryLocationBalanceParamsSchema.parse(request.params);
+  const input = inventoryCostCorrectionSchema.parse(request.body);
+  const locationId = await resolveAssignedInventoryLocation(
+    auth,
+    params.locationId,
+  );
+  const result = await correctInventoryCost(
+    auth.businessId,
+    auth.membershipId,
+    locationId,
+    params.inventoryItemId,
+    input,
+  );
+  emitInventoryChanged(auth.businessId);
+  response.status(200).json({ status: "success", data: result });
+};
+
+const listInventoryValuationEventsController: RequestHandler = async (
+  request,
+  response,
+) => {
+  const auth = requireAuth(request);
+  const params = inventoryLocationBalanceParamsSchema.parse(request.params);
+  const locationId = await resolveAssignedInventoryLocation(
+    auth,
+    params.locationId,
+  );
+  const valuationEvents = await listInventoryValuationEvents(
+    auth.businessId,
+    locationId,
+    params.inventoryItemId,
+  );
+  response.status(200).json({ status: "success", data: { valuationEvents } });
+};
+
 export {
+  listInventoryValuationEventsController,
+  correctInventoryCostController,
   listInventoryLocationBalancesController,
   valueInitialInventoryController,
 };

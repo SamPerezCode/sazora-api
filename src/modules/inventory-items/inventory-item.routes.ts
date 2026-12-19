@@ -6,6 +6,8 @@ import { authorizePermissions } from "../auth/middlewares/authorize-permissions.
 import {
   listInventoryLocationBalancesController,
   valueInitialInventoryController,
+  correctInventoryCostController,
+  listInventoryValuationEventsController,
 } from "./controllers/inventory-location-balance.controller";
 
 import {
@@ -49,6 +51,20 @@ inventoryItemRouter.put(
   authenticate,
   authorizePermissions("inventory.valuation.manage"),
   valueInitialInventoryController,
+);
+
+inventoryItemRouter.put(
+  "/:inventoryItemId/locations/:locationId/cost-correction",
+  authenticate,
+  authorizePermissions("inventory.valuation.manage"),
+  correctInventoryCostController,
+);
+
+inventoryItemRouter.get(
+  "/:inventoryItemId/locations/:locationId/valuation-events",
+  authenticate,
+  authorizePermissions("inventory.valuation.manage"),
+  listInventoryValuationEventsController,
 );
 
 inventoryItemRouter.get(
