@@ -259,9 +259,7 @@ const buildOrderPrebillPdf = (
 
 
 
-        text(
-          "Documento original. Consulta devoluciones o anulaciones en Sazora.",
-        );
+        text("Gracias por su compra.", false, true);
       } else {
         text("Documento informativo. No acredita un pago.");
         text("Importes correspondientes al momento de emisión.");
