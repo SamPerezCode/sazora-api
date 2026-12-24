@@ -16,6 +16,20 @@ import type {
 const TOKEN_ISSUER = "sazora-api";
 const TOKEN_AUDIENCE = "sazora-web";
 const ROLE_SELECTION_TOKEN_EXPIRES_IN_SECONDS = 10 * 60;
+const MINIMUM_ACCESS_TOKEN_LIFETIME_SECONDS = 24 * 60 * 60;
+const configuredAccessTokenLifetimeSeconds = {
+  "15m": 15 * 60,
+  "1h": 60 * 60,
+  "8h": 8 * 60 * 60,
+  "1d": 24 * 60 * 60,
+  "7d": 7 * 24 * 60 * 60,
+}[environment.JWT_EXPIRES_IN];
+
+// Las configuraciones heredadas cortas no deben interrumpir el turno de venta.
+const ACCESS_TOKEN_EXPIRES_IN_SECONDS = Math.max(
+  MINIMUM_ACCESS_TOKEN_LIFETIME_SECONDS,
+  configuredAccessTokenLifetimeSeconds,
+);
 
 const positiveIntegerStringSchema = z
   .string()
@@ -51,7 +65,7 @@ const signAccessToken = (payload: AccessTokenPayload): string => {
   const options: SignOptions = {
     algorithm: "HS256",
     audience: TOKEN_AUDIENCE,
-    expiresIn: environment.JWT_EXPIRES_IN,
+    expiresIn: ACCESS_TOKEN_EXPIRES_IN_SECONDS,
     issuer: TOKEN_ISSUER,
     subject: payload.userId,
   };
@@ -92,6 +106,7 @@ const verifyRoleSelectionToken = (token: string): RoleSelectionTokenPayload => {
 };
 
 export {
+  ACCESS_TOKEN_EXPIRES_IN_SECONDS,
   ROLE_SELECTION_TOKEN_EXPIRES_IN_SECONDS,
   signAccessToken,
   signRoleSelectionToken,
