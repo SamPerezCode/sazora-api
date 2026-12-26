@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { handleWasteReport } from "./controllers/waste-report.controller";
+import { exportStockController } from "./controllers/stock-export.controller";
 
 import { authenticate } from "../auth/middlewares/authenticate.middleware";
 import { authorizePermissions } from "../auth/middlewares/authorize-permissions.middleware";
@@ -13,6 +14,12 @@ import {
 } from "./controllers/inventory-report.controller";
 
 const inventoryReportRouter = Router();
+inventoryReportRouter.get(
+  "/stock/export",
+  authenticate,
+  authorizePermissions("inventory.reports.read"),
+  exportStockController,
+);
 inventoryReportRouter.get(
   "/waste/export",
   authenticate,

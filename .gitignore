@@ -34,3 +34,4 @@ outputs/
 backups/
 .purchase-import-frontend/
 .cash-payments-frontend/
+.stock-export-frontend/
