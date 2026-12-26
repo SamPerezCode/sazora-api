@@ -39,15 +39,34 @@ interface CashSessionReconciliation {
   movements: CashMovementReconciliation;
   commercial: CommercialReconciliation;
   paymentMethods: PaymentMethodReconciliation[];
+  paymentActivity: CashPaymentActivity[];
 }
 
 interface CashSessionReconciliationData {
   movements: CashMovementReconciliation;
   commercial: CommercialReconciliation;
   paymentMethods: PaymentMethodReconciliation[];
+  paymentActivity: CashPaymentActivity[];
+}
+
+interface CashPaymentActivity {
+  id: string;
+  kind: "RECEIPT" | "VOID" | "REFUND";
+  paymentMethodCode: string;
+  paymentMethodName: string;
+  paymentType: PaymentType;
+  amount: string;
+  reference: string | null;
+  reason: string;
+  sourceType: string;
+  sourceId: string;
+  occurredAt: Date;
+  recordedBy: { membershipId: string; fullName: string };
+  sessionAttribution: "RECORDED" | "ORIGINAL_PAYMENT";
 }
 
 export type {
+  CashPaymentActivity,
   CashMovementReconciliation,
   CashSessionReconciliation,
   CashSessionReconciliationData,

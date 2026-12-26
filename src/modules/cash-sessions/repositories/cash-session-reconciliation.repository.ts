@@ -1,11 +1,11 @@
 import type { RowDataPacket } from "mysql2/promise";
 
 import { databasePool } from "../../../database/pool";
-import type { PaymentType } from "../../payment-methods/payment-method.types";
-import type {
-  CashSessionReconciliationData,
-  PaymentMethodReconciliation,
-} from "../cash-session-reconciliation.types";
+import {
+  findCashPaymentActivity,
+  summarizeCashPayments,
+} from "./cash-payment-activity.repository";
+import type { CashSessionReconciliationData } from "../cash-session-reconciliation.types";
 
 interface MovementSummaryRow extends RowDataPacket {
   openingCashAmount: string;
@@ -30,22 +30,12 @@ interface CommercialSummaryRow extends RowDataPacket {
   netCommercialAmount: string;
 }
 
-interface PaymentMethodSummaryRow extends RowDataPacket {
-  paymentMethodCode: string;
-  paymentMethodName: string;
-  paymentType: PaymentType;
-  receivedAmount: string;
-  voidedAmount: string;
-  refundedAmount: string;
-  netAmount: string;
-}
-
 const findCashSessionReconciliation = async (
   businessId: string,
   cashSessionId: string,
 ): Promise<CashSessionReconciliationData> => {
-  const [movementResult, commercialResult, paymentMethodResult] =
-    await Promise.all([
+  const [movementResult, commercialResult, paymentActivity] = await Promise.all(
+    [
       databasePool.execute<MovementSummaryRow[]>(
         `
           SELECT
@@ -345,97 +335,12 @@ const findCashSessionReconciliation = async (
         ],
       ),
 
-      databasePool.execute<PaymentMethodSummaryRow[]>(
-        `
-          SELECT
-            events.paymentMethodCode,
-            events.paymentMethodName,
-            events.paymentType,
-
-            CAST(SUM(events.receivedAmount) AS CHAR)
-              AS receivedAmount,
-
-            CAST(SUM(events.voidedAmount) AS CHAR)
-              AS voidedAmount,
-
-            CAST(SUM(events.refundedAmount) AS CHAR)
-              AS refundedAmount,
-
-            CAST(
-              SUM(events.receivedAmount)
-              - SUM(events.voidedAmount)
-              - SUM(events.refundedAmount)
-              AS CHAR
-            ) AS netAmount
-          FROM (
-            SELECT
-              sp.payment_method_code AS paymentMethodCode,
-              sp.payment_method_name AS paymentMethodName,
-              sp.payment_type AS paymentType,
-              sp.amount AS receivedAmount,
-              0.000000 AS voidedAmount,
-              0.000000 AS refundedAmount
-            FROM sale_payments AS sp
-            INNER JOIN sales AS s
-              ON s.business_id = sp.business_id
-              AND s.id = sp.sale_id
-            WHERE
-              s.business_id = ?
-              AND s.cash_session_id = ?
-
-            UNION ALL
-
-            SELECT
-              svp.payment_method_code AS paymentMethodCode,
-              svp.payment_method_name AS paymentMethodName,
-              svp.payment_type AS paymentType,
-              0.000000 AS receivedAmount,
-              svp.amount AS voidedAmount,
-              0.000000 AS refundedAmount
-            FROM sale_void_payments AS svp
-            WHERE
-              svp.business_id = ?
-              AND svp.cash_session_id = ?
-
-            UNION ALL
-
-            SELECT
-              srp.payment_method_code AS paymentMethodCode,
-              srp.payment_method_name AS paymentMethodName,
-              srp.payment_type AS paymentType,
-              0.000000 AS receivedAmount,
-              0.000000 AS voidedAmount,
-              srp.amount AS refundedAmount
-            FROM sale_refund_payments AS srp
-            INNER JOIN sale_refunds AS sr
-              ON sr.business_id = srp.business_id
-              AND sr.id = srp.refund_id
-            WHERE
-              sr.business_id = ?
-              AND sr.cash_session_id = ?
-          ) AS events
-          GROUP BY
-            events.paymentMethodCode,
-            events.paymentMethodName,
-            events.paymentType
-          ORDER BY
-            events.paymentMethodName ASC,
-            events.paymentMethodCode ASC
-        `,
-        [
-          businessId,
-          cashSessionId,
-          businessId,
-          cashSessionId,
-          businessId,
-          cashSessionId,
-        ],
-      ),
-    ]);
+      findCashPaymentActivity(businessId, cashSessionId),
+    ],
+  );
 
   const [movementRows] = movementResult;
   const [commercialRows] = commercialResult;
-  const [paymentMethodRows] = paymentMethodResult;
 
   const movements = movementRows[0];
   const commercial = commercialRows[0];
@@ -444,17 +349,7 @@ const findCashSessionReconciliation = async (
     throw new Error("No fue posible calcular la conciliación del turno");
   }
 
-  const paymentMethods: PaymentMethodReconciliation[] = paymentMethodRows.map(
-    (row) => ({
-      paymentMethodCode: row.paymentMethodCode,
-      paymentMethodName: row.paymentMethodName,
-      paymentType: row.paymentType,
-      receivedAmount: row.receivedAmount,
-      voidedAmount: row.voidedAmount,
-      refundedAmount: row.refundedAmount,
-      netAmount: row.netAmount,
-    }),
-  );
+  const paymentMethods = summarizeCashPayments(paymentActivity);
 
   return {
     movements: {
@@ -481,6 +376,7 @@ const findCashSessionReconciliation = async (
     },
 
     paymentMethods,
+    paymentActivity,
   };
 };
 

@@ -33,3 +33,4 @@ outputs/
 # Private database backups and maintenance evidence
 backups/
 .purchase-import-frontend/
+.cash-payments-frontend/
