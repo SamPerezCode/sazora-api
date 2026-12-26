@@ -13,7 +13,33 @@ import {
   getInventoryPurchaseController,
 } from "./controllers/inventory-purchase.controller";
 
+import {
+  purchaseImportUpload,
+  importPurchaseTemplateController,
+  previewPurchaseImportController,
+  createPurchaseImportController,
+} from "./controllers/purchase-import.controller";
 const inventoryMovementRouter = Router();
+inventoryMovementRouter.get(
+  "/purchases/import/template",
+  authenticate,
+  authorizePermissions("inventory.purchases.create"),
+  importPurchaseTemplateController,
+);
+inventoryMovementRouter.post(
+  "/purchases/import/preview",
+  authenticate,
+  authorizePermissions("inventory.purchases.create"),
+  purchaseImportUpload,
+  previewPurchaseImportController,
+);
+inventoryMovementRouter.post(
+  "/purchases/import",
+  authenticate,
+  authorizePermissions("inventory.purchases.create"),
+  purchaseImportUpload,
+  createPurchaseImportController,
+);
 
 inventoryMovementRouter.get(
   "/",

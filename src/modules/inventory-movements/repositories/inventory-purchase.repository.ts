@@ -1,4 +1,8 @@
-import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import type {
+  PoolConnection,
+  ResultSetHeader,
+  RowDataPacket,
+} from "mysql2/promise";
 
 import { databasePool } from "../../../database/pool";
 
@@ -112,8 +116,11 @@ const isNegativeDecimal = (value: string): boolean =>
 const findInventoryPurchaseById = async (
   businessId: string,
   movementId: string,
+  sharedConnection?: PoolConnection,
 ): Promise<InventoryPurchase | null> => {
-  const [headerRows] = await databasePool.execute<PurchaseHeaderRow[]>(
+  const [headerRows] = await (sharedConnection ?? databasePool).execute<
+    PurchaseHeaderRow[]
+  >(
     `
       SELECT
         CAST(im.id AS CHAR) AS id,
@@ -181,7 +188,9 @@ const findInventoryPurchaseById = async (
     return null;
   }
 
-  const [lineRows] = await databasePool.execute<PurchaseLineRow[]>(
+  const [lineRows] = await (sharedConnection ?? databasePool).execute<
+    PurchaseLineRow[]
+  >(
     `
       SELECT
         CAST(iml.id AS CHAR) AS id,
@@ -190,7 +199,7 @@ const findInventoryPurchaseById = async (
           AS inventoryItemId,
 
         ii.name AS inventoryItemName,
-        ii.base_unit AS baseUnit,
+        COALESCE(iml.base_unit_snapshot, ii.base_unit) AS baseUnit,
 
         CAST(iml.purchase_presentation_id AS CHAR)
           AS presentationId,
@@ -331,11 +340,12 @@ const createInventoryPurchaseRecord = async (
   businessId: string,
   membershipId: string,
   data: CreateInventoryPurchaseRecordData,
+  sharedConnection?: PoolConnection,
 ): Promise<CreateInventoryPurchaseResult> => {
-  const connection = await databasePool.getConnection();
+  const connection = sharedConnection ?? (await databasePool.getConnection());
 
   try {
-    await connection.beginTransaction();
+    if (!sharedConnection) await connection.beginTransaction();
 
     const [locationRows] = await connection.execute<LocationRow[]>(
       `
@@ -361,12 +371,12 @@ const createInventoryPurchaseRecord = async (
     const location = locationRows[0];
 
     if (!location) {
-      await connection.rollback();
+      if (!sharedConnection) await connection.rollback();
       return { kind: "LOCATION_NOT_FOUND" };
     }
 
     if (location.isActive === 0) {
-      await connection.rollback();
+      if (!sharedConnection) await connection.rollback();
 
       return {
         kind: "LOCATION_INACTIVE",
@@ -374,7 +384,7 @@ const createInventoryPurchaseRecord = async (
     }
 
     if (location.isInventoryLocation === 0) {
-      await connection.rollback();
+      if (!sharedConnection) await connection.rollback();
 
       return {
         kind: "LOCATION_NOT_INVENTORY_ENABLED",
@@ -433,7 +443,7 @@ const createInventoryPurchaseRecord = async (
     );
 
     if (unavailablePresentationIds.length > 0) {
-      await connection.rollback();
+      if (!sharedConnection) await connection.rollback();
 
       return {
         kind: "PRESENTATIONS_NOT_AVAILABLE",
@@ -449,7 +459,7 @@ const createInventoryPurchaseRecord = async (
       }
 
       if (presentation.inventoryItemId !== line.inventoryItemId) {
-        await connection.rollback();
+        if (!sharedConnection) await connection.rollback();
 
         return {
           kind: "PRESENTATION_ITEM_MISMATCH",
@@ -540,7 +550,7 @@ const createInventoryPurchaseRecord = async (
       }
 
       if (isNegativeDecimal(balance.currentStock)) {
-        await connection.rollback();
+        if (!sharedConnection) await connection.rollback();
 
         return {
           kind: "NEGATIVE_STOCK",
@@ -553,7 +563,7 @@ const createInventoryPurchaseRecord = async (
         !isZeroDecimal(balance.currentStock) &&
         balance.valuationStatus === "UNVALUED"
       ) {
-        await connection.rollback();
+        if (!sharedConnection) await connection.rollback();
 
         return {
           kind: "UNVALUED_STOCK",
@@ -655,7 +665,7 @@ const createInventoryPurchaseRecord = async (
       const baseQuantity = baseQuantityRows[0]?.baseQuantity;
 
       if (!baseQuantity || isZeroDecimal(baseQuantity)) {
-        await connection.rollback();
+        if (!sharedConnection) await connection.rollback();
 
         return {
           kind: "BASE_QUANTITY_TOO_SMALL",
@@ -668,7 +678,7 @@ const createInventoryPurchaseRecord = async (
         (isZeroDecimal(balance.currentStock) ? "0.000000" : null);
 
       if (inventoryValueBefore === null) {
-        await connection.rollback();
+        if (!sharedConnection) await connection.rollback();
 
         return {
           kind: "UNVALUED_STOCK",
@@ -901,9 +911,13 @@ const createInventoryPurchaseRecord = async (
       balance.valuationStatus = "VALUED";
     }
 
-    await connection.commit();
+    if (!sharedConnection) await connection.commit();
 
-    const purchase = await findInventoryPurchaseById(businessId, movementId);
+    const purchase = await findInventoryPurchaseById(
+      businessId,
+      movementId,
+      connection,
+    );
 
     if (!purchase) {
       throw new Error("No fue posible recuperar la compra creada");
@@ -914,10 +928,10 @@ const createInventoryPurchaseRecord = async (
       purchase,
     };
   } catch (error) {
-    await connection.rollback();
+    if (!sharedConnection) await connection.rollback();
     throw error;
   } finally {
-    connection.release();
+    if (!sharedConnection) connection.release();
   }
 };
 

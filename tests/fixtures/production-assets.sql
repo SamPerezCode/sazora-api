@@ -18,7 +18,7 @@ CREATE TABLE inventory_movements(
  created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),UNIQUE(business_id,id));
 CREATE TABLE inventory_movement_lines(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,business_id BIGINT UNSIGNED NOT NULL,movement_id BIGINT UNSIGNED,inventory_item_id BIGINT UNSIGNED,direction VARCHAR(5),
- quantity DECIMAL(18,3),unit_cost DECIMAL(24,6),total_cost DECIMAL(24,6),balance_before DECIMAL(18,3),balance_after DECIMAL(18,3),
+ base_unit_snapshot VARCHAR(20),quantity DECIMAL(18,3),unit_cost DECIMAL(24,6),total_cost DECIMAL(24,6),balance_before DECIMAL(18,3),balance_after DECIMAL(18,3),
  average_unit_cost_before DECIMAL(24,6),average_unit_cost_after DECIMAL(24,6),inventory_value_before DECIMAL(24,6),inventory_value_after DECIMAL(24,6),cost_status VARCHAR(30),notes VARCHAR(1000),created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3));
 CREATE TABLE production_orders(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,business_id BIGINT UNSIGNED NOT NULL,recipe_id BIGINT UNSIGNED,location_id BIGINT UNSIGNED,status VARCHAR(30),batch_quantity DECIMAL(18,3),

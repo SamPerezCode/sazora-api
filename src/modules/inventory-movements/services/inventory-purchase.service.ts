@@ -175,4 +175,4 @@ const createInventoryPurchase = async (
   }
 };
 
-export { createInventoryPurchase, getInventoryPurchase };
+export { createInventoryPurchase, getInventoryPurchase, calculatePurchaseCosts };

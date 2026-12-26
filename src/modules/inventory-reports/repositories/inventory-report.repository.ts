@@ -520,7 +520,7 @@ const findInventoryKardex = async (
 
           ii.sku,
           ii.name AS inventoryItemName,
-          ii.base_unit AS baseUnit,
+          COALESCE(iml.base_unit_snapshot, ii.base_unit) AS baseUnit,
 
           im.movement_type AS movementType,
           im.return_kind AS returnKind,
@@ -694,7 +694,7 @@ const findInventoryPurchaseHistory = async (
           CAST(ii.id AS CHAR) AS inventoryItemId,
           ii.sku,
           ii.name AS inventoryItemName,
-          ii.base_unit AS baseUnit,
+          COALESCE(iml.base_unit_snapshot, ii.base_unit) AS baseUnit,
 
           iml.purchase_presentation_name
             AS presentationName,

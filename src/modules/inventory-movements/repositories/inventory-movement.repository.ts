@@ -166,7 +166,7 @@ const findInventoryMovementById = async (
           AS inventoryItemId,
 
         ii.name AS inventoryItemName,
-        ii.base_unit AS baseUnit,
+        COALESCE(iml.base_unit_snapshot, ii.base_unit) AS baseUnit,
 
         iml.direction,
 
