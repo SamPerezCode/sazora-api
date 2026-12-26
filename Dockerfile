@@ -1,5 +1,6 @@
-# Docker Official Image mirror; avoids depending on Docker Hub authentication in CI.
-FROM public.ecr.aws/docker/library/node:22-bookworm-slim AS build
+# CI can select the official upstream when the public mirror is rate limited.
+ARG NODE_IMAGE=public.ecr.aws/docker/library/node:22-bookworm-slim
+FROM ${NODE_IMAGE} AS build
 
 WORKDIR /app
 
@@ -14,7 +15,7 @@ RUN npm run build
 RUN npm prune --omit=dev
 
 
-FROM public.ecr.aws/docker/library/node:22-bookworm-slim AS production
+FROM ${NODE_IMAGE} AS production
 
 ENV NODE_ENV=production
 ENV PORT=3000

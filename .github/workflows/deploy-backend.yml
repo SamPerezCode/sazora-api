@@ -50,7 +50,13 @@ jobs:
 
           aws ecr get-login-password |
             docker login --username AWS --password-stdin "$ECR_REGISTRY"
-          docker build --platform linux/amd64 --tag "$image" .
+          node_image="public.ecr.aws/docker/library/node:22-bookworm-slim"
+          if ! docker pull --platform linux/amd64 "$node_image"; then
+            echo "El espejo publico no esta disponible; usando la imagen oficial de Docker Hub."
+            node_image="docker.io/library/node:22-bookworm-slim"
+            docker pull --platform linux/amd64 "$node_image"
+          fi
+          docker build --platform linux/amd64 --build-arg NODE_IMAGE="$node_image" --tag "$image" .
           docker push "$image"
 
       - name: Desplegar en EC2 y esperar el resultado
