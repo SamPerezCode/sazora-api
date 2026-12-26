@@ -39,6 +39,8 @@ type CreateInventoryItemData = Readonly<{
   locationId: string;
   openingQuantity: string;
   openingUnitCost: string | null;
+  /** Total exacto interno para importaciones; evita perder valor por redondeo. */
+  openingTotalCost?: string;
   minimumStock: string;
 }>;
 

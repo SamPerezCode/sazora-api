@@ -1,4 +1,8 @@
-import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import type {
+  PoolConnection,
+  ResultSetHeader,
+  RowDataPacket,
+} from "mysql2/promise";
 
 import { databasePool } from "../../../database/pool";
 import { AppError } from "../../../shared/errors/app-error";
@@ -94,8 +98,9 @@ const inventoryItemSelect = `
 const findInventoryItemById = async (
   businessId: string,
   inventoryItemId: string,
+  connection?: PoolConnection,
 ): Promise<InventoryItem | null> => {
-  const [rows] = await databasePool.execute<InventoryItemRow[]>(
+  const [rows] = await (connection ?? databasePool).execute<InventoryItemRow[]>(
     `
       ${inventoryItemSelect}
       WHERE
@@ -166,11 +171,12 @@ const insertInventoryItem = async (
   businessId: string,
   membershipId: string,
   data: CreateInventoryItemData,
+  providedConnection?: PoolConnection,
 ): Promise<InventoryItem> => {
-  const connection = await databasePool.getConnection();
+  const connection = providedConnection ?? (await databasePool.getConnection());
 
   try {
-    await connection.beginTransaction();
+    if (!providedConnection) await connection.beginTransaction();
 
     const [locationRows] = await connection.execute<InventoryLocationRow[]>(
       `
@@ -286,7 +292,7 @@ const insertInventoryItem = async (
               direction: "IN",
               quantity: data.openingQuantity,
               unitCost: data.openingUnitCost,
-              totalCost: null,
+              totalCost: data.openingTotalCost ?? null,
               notes: "Existencia inicial",
             },
           ],
@@ -301,9 +307,13 @@ const insertInventoryItem = async (
       }
     }
 
-    await connection.commit();
+    if (!providedConnection) await connection.commit();
 
-    const item = await findInventoryItemById(businessId, inventoryItemId);
+    const item = await findInventoryItemById(
+      businessId,
+      inventoryItemId,
+      connection,
+    );
 
     if (!item) {
       throw new Error("No fue posible recuperar el artículo creado");
@@ -311,10 +321,10 @@ const insertInventoryItem = async (
 
     return item;
   } catch (error) {
-    await connection.rollback();
+    if (!providedConnection) await connection.rollback();
     throw error;
   } finally {
-    connection.release();
+    if (!providedConnection) connection.release();
   }
 };
 

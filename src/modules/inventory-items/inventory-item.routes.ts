@@ -1,4 +1,10 @@
 import { Router } from "express";
+import {
+  inventoryImportUpload,
+  importInventoryTemplateController,
+  previewInventoryImportController,
+  createInventoryImportController,
+} from "./controllers/inventory-import.controller";
 
 import { authenticate } from "../auth/middlewares/authenticate.middleware";
 import { authorizePermissions } from "../auth/middlewares/authorize-permissions.middleware";
@@ -24,6 +30,27 @@ import {
 } from "./controllers/inventory-item.controller";
 
 const inventoryItemRouter = Router();
+
+inventoryItemRouter.get(
+  "/import/template",
+  authenticate,
+  authorizePermissions("inventory.items.manage"),
+  importInventoryTemplateController,
+);
+inventoryItemRouter.post(
+  "/import/preview",
+  authenticate,
+  authorizePermissions("inventory.items.manage", "inventory.purchases.create"),
+  inventoryImportUpload,
+  previewInventoryImportController,
+);
+inventoryItemRouter.post(
+  "/import",
+  authenticate,
+  authorizePermissions("inventory.items.manage", "inventory.purchases.create"),
+  inventoryImportUpload,
+  createInventoryImportController,
+);
 
 inventoryItemRouter.get(
   "/",
