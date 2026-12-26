@@ -44,7 +44,12 @@ const saveProductInventoryCompositionRecord = async (
       `
         SELECT
           is_active AS isActive,
-          is_combo AS isCombo
+          EXISTS (
+            SELECT 1
+            FROM product_combo_components AS pcc
+            WHERE pcc.business_id = products.business_id
+              AND pcc.combo_product_id = products.id
+          ) AS isCombo
         FROM products
         WHERE
           business_id = ?
