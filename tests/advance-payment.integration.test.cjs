@@ -301,6 +301,73 @@ test("concurrent retries serialize payment and confirmation, preserving identiti
   assert.equal(await count("order_payment_batches", id), 1);
   assert.equal(await count("kitchen_tickets", id), 1);
 });
+
+test("opting out persists across recovery and preparation retry without suppressing kitchen documents", async () => {
+  const id = await newOrder("DELIVERY", "Calle de prueba 1");
+  const input = { ...body(), printReceipt: false };
+  inventoryFailure = true;
+  let first;
+  try {
+    first = ok(
+      await request("POST", `/orders/${id}/payments/verify-and-confirm`, input),
+      201,
+    );
+  } finally {
+    inventoryFailure = false;
+  }
+  assert.equal(first.receipt.autoPrintRequested, false);
+  assert.equal(first.payment.currentStatus, "VERIFIED");
+  assert.deepEqual(first.printTriggers, []);
+  const recovered = ok(await request("GET", `/orders/${id}/advance-payment`));
+  assert.equal(recovered.receipt.autoPrintRequested, false);
+  assert.deepEqual(recovered.printTriggers, []);
+  const retried = ok(
+    await request("POST", `/orders/${id}/payments/confirm-preparation`),
+  );
+  assert.equal(retried.confirmation.status, "CONFIRMED");
+  assert.equal(retried.kitchenDocuments.length, 1);
+  assert.deepEqual(
+    retried.printTriggers.map((t) => t.trigger),
+    ["KITCHEN_DOCUMENT"],
+  );
+  const replay = ok(
+    await request("POST", `/orders/${id}/payments/verify-and-confirm`, input),
+  );
+  assert.equal(replay.receipt.id, first.receipt.id);
+  assert.equal(await count("order_payment_batches", id), 1);
+  const pdf = await request(
+    "GET",
+    `/orders/${id}/advance-receipts/${first.receipt.id}/pdf?paperWidth=80`,
+  );
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.body.subarray(0, 4).toString(), "%PDF");
+  const changed = await request(
+    "POST",
+    `/orders/${id}/payments/verify-and-confirm`,
+    { ...input, printReceipt: true },
+  );
+  assert.equal(changed.status, 409);
+  assert.equal(await count("order_payment_batches", id), 1);
+});
+
+test("receipt printing remains enabled for old snapshots without the new optional field", async () => {
+  const id = await newOrder();
+  const result = ok(
+    await request("POST", `/orders/${id}/payments/verify-and-confirm`, body()),
+    201,
+  );
+  assert.equal(result.receipt.autoPrintRequested, true);
+  await pool.execute(
+    "UPDATE order_advance_receipts SET content_snapshot=JSON_REMOVE(content_snapshot,'$.autoPrintRequested') WHERE business_id=1 AND order_id=?",
+    [id],
+  );
+  const recovered = ok(await request("GET", `/orders/${id}/advance-payment`));
+  assert.equal(recovered.receipt.autoPrintRequested, undefined);
+  assert.deepEqual(
+    recovered.printTriggers.map((t) => t.trigger),
+    ["KITCHEN_DOCUMENT", "ADVANCE_PAYMENT"],
+  );
+});
 test("confirmation failure preserves payment, original receipt, issue and permits confirmation-only retry", async () => {
   const id = await newOrder();
   inventoryFailure = true;

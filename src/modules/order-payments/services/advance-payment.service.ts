@@ -96,7 +96,7 @@ const getAdvancePaymentFlow = async (
             paperWidth: settings.kitchenPaperWidth,
           }))
         : []),
-      ...(active
+      ...(active && record.snapshot.autoPrintRequested !== false
         ? [
             {
               trigger: "ADVANCE_PAYMENT" as const,
@@ -213,6 +213,7 @@ const verifyAndConfirmAdvance = async (
         batch,
         requestHash,
         input.deliveryAddress,
+        input.printReceipt,
       );
     },
   );

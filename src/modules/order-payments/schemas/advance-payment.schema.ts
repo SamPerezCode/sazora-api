@@ -5,6 +5,7 @@ import { saleReceiptSnapshotSchema } from "../../sales/schemas/sale-receipt.sche
 const verifyAndConfirmSchema = recordOrderPaymentSchema
   .extend({
     deliveryAddress: z.string().trim().min(1).max(300).optional(),
+    printReceipt: z.boolean().optional(),
   })
   .strict();
 const advanceReceiptParamsSchema = z
@@ -29,6 +30,7 @@ const advanceReceiptSnapshotSchema = saleReceiptSnapshotSchema
   .omit({ sale: true })
   .extend({
     type: z.literal("ADVANCE_PAYMENT_RECEIPT"),
+    autoPrintRequested: z.boolean().optional(),
     templateVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
     stateAtIssue: z.literal("VERIFIED"),
     paymentBatchId: z.string().regex(/^[1-9]\d*$/),

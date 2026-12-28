@@ -58,6 +58,7 @@ const captureAdvanceReceipt = async (
   batch: OrderPaymentBatch,
   requestHash: string,
   deliveryAddress?: string,
+  printReceipt = true,
 ) => {
   const existing = await readAdvanceReceipt(db, businessId, orderId);
   if (existing) {
@@ -101,6 +102,7 @@ const captureAdvanceReceipt = async (
   const snapshot = advanceReceiptSnapshotSchema.parse({
     ...base,
     type: "ADVANCE_PAYMENT_RECEIPT",
+    autoPrintRequested: printReceipt,
     templateVersion: 3,
     stateAtIssue: "VERIFIED",
     issuedAt: batch.verifiedAt.toISOString(),
