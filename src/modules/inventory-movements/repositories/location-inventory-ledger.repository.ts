@@ -9,6 +9,8 @@ import {
   scaledBigIntToDecimal,
 } from "../../../shared/math/fixed-decimal";
 
+import { replenishDeficit } from "../services/replenishment-cost";
+
 type LedgerDirection = "IN" | "OUT";
 
 type LedgerMovementType =
@@ -220,9 +222,15 @@ const applyLocationInventoryMovement = async (
     }
   }
 
+  const isSale =
+    data.movementType === "SALE" && data.sourceType === "ORDER_ITEM";
+  const isSalesReturn =
+    data.movementType === "REVERSAL" ||
+    (data.movementType === "RETURN" && data.returnKind === "CUSTOMER_RETURN");
+
   /*
    * Crea el saldo vacío si el artículo todavía no existe en la sede.
-   * Una salida posterior fallará con INSUFFICIENT_STOCK.
+   * Las ventas pueden generar un saldo negativo en esta ubicación.
    */
   for (const inventoryItemId of inventoryItemIds) {
     await connection.execute<ResultSetHeader>(
@@ -297,6 +305,8 @@ const applyLocationInventoryMovement = async (
     const quantity = decimalToScaledBigInt(line.quantity, QUANTITY_SCALE);
 
     if (
+      !isSale &&
+      !isSalesReturn &&
       currentStock > 0n &&
       (balance.valuationStatus !== "VALUED" ||
         balance.averageUnitCost === null ||
@@ -308,7 +318,7 @@ const applyLocationInventoryMovement = async (
       };
     }
 
-    if (line.direction === "OUT" && currentStock < quantity) {
+    if (!isSale && line.direction === "OUT" && currentStock < quantity) {
       return {
         kind: "INSUFFICIENT_STOCK",
         inventoryItemId: line.inventoryItemId,
@@ -318,8 +328,9 @@ const applyLocationInventoryMovement = async (
     }
 
     if (
+      !isSalesReturn &&
       line.direction === "IN" &&
-      currentStock === 0n &&
+      currentStock <= 0n &&
       line.unitCost === null &&
       line.totalCost == null
     ) {
@@ -379,18 +390,52 @@ const applyLocationInventoryMovement = async (
         ? 0n
         : decimalToScaledBigInt(balance.inventoryValue, COST_SCALE);
 
-    const averageCostBefore =
+    let averageCostBefore =
       balance.averageUnitCost === null
         ? null
         : decimalToScaledBigInt(balance.averageUnitCost, COST_SCALE);
 
-    let stockAfter: bigint;
-    let valueAfter: bigint;
-    let averageCostAfter: bigint | null;
-    let appliedUnitCost: bigint;
-    let totalCost: bigint;
+    if (isSale && stockBefore === 0n && balance.averageUnitCost === null) {
+      const [costRows] = await connection.execute<
+        (RowDataPacket & { unitCost: string })[]
+      >(
+        `SELECT CAST(iml.unit_cost AS CHAR) AS unitCost
+          FROM inventory_movement_lines iml
+          INNER JOIN inventory_movements im ON im.business_id = iml.business_id AND im.id = iml.movement_id
+          WHERE iml.business_id = ? AND im.location_id = ? AND iml.inventory_item_id = ?
+            AND iml.cost_status = 'VALUED' AND iml.unit_cost IS NOT NULL
+          ORDER BY iml.id DESC LIMIT 1`,
+        [businessId, data.locationId, line.inventoryItemId],
+      );
+      if (costRows[0])
+        averageCostBefore = decimalToScaledBigInt(
+          costRows[0].unitCost,
+          COST_SCALE,
+        );
+    }
+    const unvalued =
+      (isSale &&
+        (balance.valuationStatus !== "VALUED" ||
+          averageCostBefore === null ||
+          balance.inventoryValue === null)) ||
+      (isSalesReturn &&
+        (balance.valuationStatus !== "VALUED" ||
+          (line.unitCost === null && line.totalCost == null)));
 
-    if (line.direction === "OUT") {
+    let stockAfter: bigint;
+    let valueAfter: bigint | null;
+    let averageCostAfter: bigint | null;
+    let appliedUnitCost: bigint | null;
+    let totalCost: bigint | null;
+
+    if (unvalued) {
+      stockAfter =
+        stockBefore + (line.direction === "OUT" ? -quantity : quantity);
+      valueAfter = stockAfter === 0n ? 0n : null;
+      averageCostAfter = null;
+      appliedUnitCost = null;
+      totalCost = null;
+    } else if (line.direction === "OUT") {
       if (averageCostBefore === null) {
         throw new Error(
           "No fue posible recuperar el costo promedio de la salida",
@@ -438,20 +483,35 @@ const applyLocationInventoryMovement = async (
       stockAfter = stockBefore + quantity;
       valueAfter = valueBefore + totalCost;
 
-      averageCostAfter = divideValueByQuantity(valueAfter, stockAfter);
+      if (stockBefore < 0n) {
+        ({ stockAfter, valueAfter, averageCostAfter } = replenishDeficit(
+          stockBefore,
+          quantity,
+          appliedUnitCost,
+        ));
+      } else {
+        averageCostAfter = divideValueByQuantity(valueAfter, stockAfter);
+      }
     }
 
     const stockBeforeText = scaledBigIntToDecimal(stockBefore, QUANTITY_SCALE);
 
     const stockAfterText = scaledBigIntToDecimal(stockAfter, QUANTITY_SCALE);
 
-    const unitCostText = scaledBigIntToDecimal(appliedUnitCost, COST_SCALE);
+    const unitCostText =
+      appliedUnitCost === null
+        ? null
+        : scaledBigIntToDecimal(appliedUnitCost, COST_SCALE);
 
-    const totalCostText = scaledBigIntToDecimal(totalCost, COST_SCALE);
+    const totalCostText =
+      totalCost === null ? null : scaledBigIntToDecimal(totalCost, COST_SCALE);
 
     const valueBeforeText = scaledBigIntToDecimal(valueBefore, COST_SCALE);
 
-    const valueAfterText = scaledBigIntToDecimal(valueAfter, COST_SCALE);
+    const valueAfterText =
+      valueAfter === null
+        ? null
+        : scaledBigIntToDecimal(valueAfter, COST_SCALE);
 
     const averageCostAfterText =
       averageCostAfter === null
@@ -478,7 +538,7 @@ const applyLocationInventoryMovement = async (
           notes
         )
         VALUES (
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALUED', ?
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
       `,
       [
@@ -491,10 +551,11 @@ const applyLocationInventoryMovement = async (
         totalCostText,
         stockBeforeText,
         stockAfterText,
-        balance.averageUnitCost,
-        averageCostAfterText,
-        valueBeforeText,
-        valueAfterText,
+        unvalued ? null : balance.averageUnitCost,
+        unvalued ? null : averageCostAfterText,
+        unvalued ? null : valueBeforeText,
+        unvalued ? null : valueAfterText,
+        unvalued ? "UNVALUED_LEGACY" : "VALUED",
         line.notes,
       ],
     );
@@ -506,7 +567,7 @@ const applyLocationInventoryMovement = async (
           current_stock = ?,
           average_unit_cost = ?,
           inventory_value = ?,
-          valuation_status = 'VALUED'
+          valuation_status = ?
         WHERE
           business_id = ?
           AND location_id = ?
@@ -516,6 +577,7 @@ const applyLocationInventoryMovement = async (
         stockAfterText,
         averageCostAfterText,
         valueAfterText,
+        valueAfter === null ? "UNVALUED" : "VALUED",
         businessId,
         data.locationId,
         line.inventoryItemId,
@@ -543,7 +605,7 @@ const applyLocationInventoryMovement = async (
     balance.currentStock = stockAfterText;
     balance.averageUnitCost = averageCostAfterText;
     balance.inventoryValue = valueAfterText;
-    balance.valuationStatus = "VALUED";
+    balance.valuationStatus = valueAfter === null ? "UNVALUED" : "VALUED";
   }
 
   return {

@@ -16,7 +16,7 @@ interface NetInventoryLineRow extends RowDataPacket {
 interface PreviousReturnLineRow extends RowDataPacket {
   inventoryItemId: string;
   quantity: string;
-  totalCost: string;
+  totalCost: string | null;
 }
 
 const QUANTITY_SCALE = 3;
@@ -170,27 +170,23 @@ const restoreSaleRefundInventory = async (
 
   const lines = netLineRows
     .map((line) => {
-      if (line.totalCost === null) {
-        throw new AppError(
-          `No se conoce el costo histórico del artículo ` +
-            `${line.inventoryItemId}`,
-          409,
-          "INVENTORY_RETURN_COST_NOT_AVAILABLE",
-        );
-      }
-
       const originalQuantity = decimalToScaledBigInt(
         line.quantity,
         QUANTITY_SCALE,
       );
 
-      const originalCost = decimalToScaledBigInt(line.totalCost, COST_SCALE);
+      const originalCost =
+        line.totalCost === null
+          ? null
+          : decimalToScaledBigInt(line.totalCost, COST_SCALE);
 
       const targetQuantity =
         (originalQuantity * BigInt(refundQuantity)) / BigInt(saleQuantity);
 
       const targetCost =
-        (originalCost * BigInt(refundQuantity)) / BigInt(saleQuantity);
+        originalCost === null
+          ? null
+          : (originalCost * BigInt(refundQuantity)) / BigInt(saleQuantity);
 
       const previousReturn = previousReturnByInventoryItemId.get(
         line.inventoryItemId,
@@ -202,19 +198,24 @@ const restoreSaleRefundInventory = async (
           : decimalToScaledBigInt(previousReturn.quantity, QUANTITY_SCALE);
 
       const previouslyReturnedCost =
-        previousReturn === undefined
+        previousReturn?.totalCost == null
           ? 0n
           : decimalToScaledBigInt(previousReturn.totalCost, COST_SCALE);
 
       const availableQuantity = originalQuantity - previouslyReturnedQuantity;
 
-      const availableCost = originalCost - previouslyReturnedCost;
+      const availableCost =
+        originalCost === null ? null : originalCost - previouslyReturnedCost;
 
       const quantityToReturn =
         targetQuantity > availableQuantity ? availableQuantity : targetQuantity;
 
       const costToReturn =
-        targetCost > availableCost ? availableCost : targetCost;
+        targetCost === null || availableCost === null
+          ? null
+          : targetCost > availableCost
+            ? availableCost
+            : targetCost;
 
       if (quantityToReturn <= 0n) {
         return null;
@@ -225,7 +226,10 @@ const restoreSaleRefundInventory = async (
         direction: "IN" as const,
         quantity: scaledBigIntToDecimal(quantityToReturn, QUANTITY_SCALE),
         unitCost: null,
-        totalCost: scaledBigIntToDecimal(costToReturn, COST_SCALE),
+        totalCost:
+          costToReturn === null
+            ? null
+            : scaledBigIntToDecimal(costToReturn, COST_SCALE),
         notes: `Devolución del producto de venta ${saleItemId}`,
       };
     })

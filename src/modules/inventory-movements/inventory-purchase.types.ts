@@ -86,7 +86,7 @@ type InventoryPurchaseLine = Readonly<{
   balanceAfter: string;
 
   averageUnitCostBefore: string | null;
-  averageUnitCostAfter: string;
+  averageUnitCostAfter: string | null;
 
   inventoryValueBefore: string | null;
   inventoryValueAfter: string;

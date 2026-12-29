@@ -36,16 +36,6 @@ interface ReservationDemandRow extends RowDataPacket {
   requestedQuantity: string;
 }
 
-interface InventoryBalanceRow extends RowDataPacket {
-  inventoryItemId: string;
-  currentStock: string;
-}
-
-interface ReservedQuantityRow extends RowDataPacket {
-  inventoryItemId: string;
-  reservedQuantity: string;
-}
-
 interface ExistingReservationStateRow extends RowDataPacket {
   inventoryItemId: string;
   status: InventoryReservationStatus;
@@ -88,30 +78,6 @@ const mapReservationRow = (row: ReservationRow): InventoryReservation => ({
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
 });
-
-const parseQuantity = (value: string): bigint => {
-  const match = /^(-?)(\d+)(?:\.(\d{1,3}))?$/.exec(value.trim());
-
-  if (!match) {
-    throw new Error(`Cantidad de inventario no válida: ${value}`);
-  }
-
-  const sign = match[1] === "-" ? -1n : 1n;
-  const whole = match[2] ?? "0";
-  const fraction = (match[3] ?? "").padEnd(3, "0");
-
-  return sign * (BigInt(whole) * 1000n + BigInt(fraction || "0"));
-};
-
-const formatQuantity = (value: bigint): string => {
-  const isNegative = value < 0n;
-  const absolute = isNegative ? -value : value;
-
-  const whole = absolute / 1000n;
-  const fraction = (absolute % 1000n).toString().padStart(3, "0");
-
-  return `${isNegative ? "-" : ""}${whole.toString()}.${fraction}`;
-};
 
 const findOrderItemReservations = async (
   connection: PoolConnection,
@@ -246,81 +212,8 @@ const reserveOrderItemInventory = async (
 
   const inventoryItemIds = demandRows.map((demand) => demand.inventoryItemId);
 
-  const placeholders = inventoryItemIds.map(() => "?").join(", ");
-
-  const [balanceRows] = await connection.execute<InventoryBalanceRow[]>(
-    `
-      SELECT
-        CAST(inventory_item_id AS CHAR) AS inventoryItemId,
-        CAST(current_stock AS CHAR) AS currentStock
-      FROM inventory_location_balances
-      WHERE
-        business_id = ?
-        AND location_id = ?
-        AND inventory_item_id IN (${placeholders})
-      ORDER BY inventory_item_id ASC
-      FOR UPDATE
-    `,
-    [businessId, data.locationId, ...inventoryItemIds],
-  );
-
-  const balanceByItemId = new Map(
-    balanceRows.map((balance) => [
-      balance.inventoryItemId,
-      balance.currentStock,
-    ]),
-  );
-
-  const [reservedRows] = await connection.execute<ReservedQuantityRow[]>(
-    `
-      SELECT
-        CAST(inventory_item_id AS CHAR) AS inventoryItemId,
-        CAST(COALESCE(SUM(quantity), 0) AS CHAR) AS reservedQuantity
-      FROM inventory_reservations
-      WHERE
-        business_id = ?
-        AND location_id = ?
-        AND status = 'ACTIVE'
-        AND order_item_id <> ?
-        AND inventory_item_id IN (${placeholders})
-      GROUP BY inventory_item_id
-      ORDER BY inventory_item_id ASC
-    `,
-    [businessId, data.locationId, data.orderItemId, ...inventoryItemIds],
-  );
-
-  const reservedByItemId = new Map(
-    reservedRows.map((reservation) => [
-      reservation.inventoryItemId,
-      reservation.reservedQuantity,
-    ]),
-  );
-
-  for (const demand of demandRows) {
-    const currentStock = balanceByItemId.get(demand.inventoryItemId) ?? "0.000";
-    const reservedQuantity =
-      reservedByItemId.get(demand.inventoryItemId) ?? "0.000";
-
-    const availableQuantity =
-      parseQuantity(currentStock) - parseQuantity(reservedQuantity);
-
-    const requestedQuantity = parseQuantity(demand.requestedQuantity);
-
-    if (requestedQuantity > availableQuantity) {
-      return {
-        kind: "INSUFFICIENT_AVAILABLE_STOCK",
-        inventoryItemId: demand.inventoryItemId,
-        inventoryItemName: demand.inventoryItemName,
-        currentStock,
-        reservedQuantity,
-        availableQuantity: formatQuantity(
-          availableQuantity > 0n ? availableQuantity : 0n,
-        ),
-        requestedQuantity: formatQuantity(requestedQuantity),
-      };
-    }
-  }
-
+  // Reservations retain the demand for cancellation/confirmation, but do not
+  // cap sales by stock. The sale ledger records any deficit at confirmation.
   for (const demand of demandRows) {
     await connection.execute<ResultSetHeader>(
       `

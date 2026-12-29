@@ -4,6 +4,11 @@ import type {
   RowDataPacket,
 } from "mysql2/promise";
 
+import {
+  decimalToScaledBigInt,
+  scaledBigIntToDecimal,
+} from "../../../shared/math/fixed-decimal";
+import { replenishDeficit } from "../services/replenishment-cost";
 import { databasePool } from "../../../database/pool";
 
 import type { InventoryUnit } from "../../inventory-items/inventory-item.types";
@@ -48,7 +53,7 @@ type PurchaseCalculationRow = RowDataPacket & {
   unitCost: string;
   balanceAfter: string;
   inventoryValueAfter: string;
-  averageUnitCostAfter: string;
+  averageUnitCostAfter: string | null;
 };
 
 type PurchaseHeaderRow = RowDataPacket & {
@@ -99,7 +104,7 @@ type PurchaseLineRow = RowDataPacket & {
   balanceAfter: string;
 
   averageUnitCostBefore: string | null;
-  averageUnitCostAfter: string;
+  averageUnitCostAfter: string | null;
 
   inventoryValueBefore: string | null;
   inventoryValueAfter: string;
@@ -549,18 +554,9 @@ const createInventoryPurchaseRecord = async (
         throw new Error("No fue posible recuperar el saldo de inventario");
       }
 
-      if (isNegativeDecimal(balance.currentStock)) {
-        if (!sharedConnection) await connection.rollback();
-
-        return {
-          kind: "NEGATIVE_STOCK",
-          inventoryItemId: line.inventoryItemId,
-          currentStock: balance.currentStock,
-        };
-      }
-
       if (
         !isZeroDecimal(balance.currentStock) &&
+        !isNegativeDecimal(balance.currentStock) &&
         balance.valuationStatus === "UNVALUED"
       ) {
         if (!sharedConnection) await connection.rollback();
@@ -675,7 +671,10 @@ const createInventoryPurchaseRecord = async (
 
       const inventoryValueBefore =
         balance.inventoryValue ??
-        (isZeroDecimal(balance.currentStock) ? "0.000000" : null);
+        (isZeroDecimal(balance.currentStock) ||
+        isNegativeDecimal(balance.currentStock)
+          ? "0.000000"
+          : null);
 
       if (inventoryValueBefore === null) {
         if (!sharedConnection) await connection.rollback();
@@ -760,6 +759,22 @@ const createInventoryPurchaseRecord = async (
 
       if (!calculation) {
         throw new Error("No fue posible calcular el costo de la compra");
+      }
+
+      if (isNegativeDecimal(balance.currentStock)) {
+        const replenished = replenishDeficit(
+          decimalToScaledBigInt(balance.currentStock, 3),
+          decimalToScaledBigInt(baseQuantity, 3),
+          decimalToScaledBigInt(calculation.unitCost, 6),
+        );
+        calculation.inventoryValueAfter = scaledBigIntToDecimal(
+          replenished.valueAfter,
+          6,
+        );
+        calculation.averageUnitCostAfter =
+          replenished.averageCostAfter === null
+            ? null
+            : scaledBigIntToDecimal(replenished.averageCostAfter, 6);
       }
 
       await connection.execute<ResultSetHeader>(
@@ -851,7 +866,7 @@ const createInventoryPurchaseRecord = async (
           balance.averageUnitCost,
           calculation.averageUnitCostAfter,
 
-          inventoryValueBefore,
+          balance.inventoryValue,
           calculation.inventoryValueAfter,
 
           line.notes,
