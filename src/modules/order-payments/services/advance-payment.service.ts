@@ -85,7 +85,9 @@ const getAdvancePaymentFlow = async (
     finalSaleId: batch.saleId,
     kitchenDocuments: record.confirmationDocuments ?? [],
     printTriggers: [
-      ...(confirmed && active
+      ...(confirmed &&
+      active &&
+      record.snapshot.kitchenAutoPrintRequested !== false
         ? (record.confirmationDocuments ?? []).map((doc) => ({
             trigger: "KITCHEN_DOCUMENT" as const,
             source: {
@@ -214,6 +216,7 @@ const verifyAndConfirmAdvance = async (
         requestHash,
         input.deliveryAddress,
         input.printReceipt,
+        input.printKitchen,
       );
     },
   );

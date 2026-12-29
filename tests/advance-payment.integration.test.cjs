@@ -350,6 +350,67 @@ test("opting out persists across recovery and preparation retry without suppress
   assert.equal(await count("order_payment_batches", id), 1);
 });
 
+test("kitchen printing defaults on and can be disabled independently of the receipt", async () => {
+  for (const printReceipt of [true, false]) {
+    const id = await newOrder();
+    const input = { ...body(), printKitchen: false, printReceipt };
+    const result = ok(
+      await request("POST", `/orders/${id}/payments/verify-and-confirm`, input),
+      201,
+    );
+    assert.equal(result.confirmation.status, "CONFIRMED");
+    assert.equal(result.receipt.kitchenAutoPrintRequested, false);
+    assert.equal(result.kitchenDocuments.length, 1);
+    assert.deepEqual(
+      result.printTriggers.map((t) => t.trigger),
+      printReceipt ? ["ADVANCE_PAYMENT"] : [],
+    );
+    const recovered = ok(await request("GET", `/orders/${id}/advance-payment`));
+    assert.equal(recovered.receipt.kitchenAutoPrintRequested, false);
+    assert.deepEqual(recovered.printTriggers, result.printTriggers);
+    const replay = ok(
+      await request("POST", `/orders/${id}/payments/verify-and-confirm`, input),
+    );
+    assert.equal(replay.receipt.id, result.receipt.id);
+    assert.equal(await count("order_payment_batches", id), 1);
+    assert.equal(
+      (
+        await request("POST", `/orders/${id}/payments/verify-and-confirm`, {
+          ...input,
+          printKitchen: true,
+        })
+      ).status,
+      409,
+    );
+  }
+});
+test("a failed preparation retains the no-comanda choice during confirmation-only retry", async () => {
+  const id = await newOrder();
+  inventoryFailure = true;
+  let first;
+  try {
+    first = ok(
+      await request("POST", `/orders/${id}/payments/verify-and-confirm`, {
+        ...body(),
+        printKitchen: false,
+      }),
+      201,
+    );
+  } finally {
+    inventoryFailure = false;
+  }
+  assert.equal(first.confirmation.status, "PENDING");
+  const recovered = ok(
+    await request("POST", `/orders/${id}/payments/confirm-preparation`),
+  );
+  assert.equal(recovered.confirmation.status, "CONFIRMED");
+  assert.equal(recovered.kitchenDocuments.length, 1);
+  assert.deepEqual(
+    recovered.printTriggers.map((t) => t.trigger),
+    ["ADVANCE_PAYMENT"],
+  );
+  assert.equal(await count("order_payment_batches", id), 1);
+});
 test("receipt printing remains enabled for old snapshots without the new optional field", async () => {
   const id = await newOrder();
   const result = ok(
@@ -357,8 +418,9 @@ test("receipt printing remains enabled for old snapshots without the new optiona
     201,
   );
   assert.equal(result.receipt.autoPrintRequested, true);
+  assert.equal(result.receipt.kitchenAutoPrintRequested, true);
   await pool.execute(
-    "UPDATE order_advance_receipts SET content_snapshot=JSON_REMOVE(content_snapshot,'$.autoPrintRequested') WHERE business_id=1 AND order_id=?",
+    "UPDATE order_advance_receipts SET content_snapshot=JSON_REMOVE(content_snapshot,'$.autoPrintRequested','$.kitchenAutoPrintRequested') WHERE business_id=1 AND order_id=?",
     [id],
   );
   const recovered = ok(await request("GET", `/orders/${id}/advance-payment`));

@@ -59,6 +59,7 @@ const captureAdvanceReceipt = async (
   requestHash: string,
   deliveryAddress?: string,
   printReceipt = true,
+  printKitchen = true,
 ) => {
   const existing = await readAdvanceReceipt(db, businessId, orderId);
   if (existing) {
@@ -103,6 +104,7 @@ const captureAdvanceReceipt = async (
     ...base,
     type: "ADVANCE_PAYMENT_RECEIPT",
     autoPrintRequested: printReceipt,
+    kitchenAutoPrintRequested: printKitchen,
     templateVersion: 3,
     stateAtIssue: "VERIFIED",
     issuedAt: batch.verifiedAt.toISOString(),
