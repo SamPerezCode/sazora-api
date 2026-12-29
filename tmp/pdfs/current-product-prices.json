@@ -1,0 +1,412 @@
+{
+  "business": "Le Mokai Pan y Cafe",
+  "at": "2026-12-27T20:46:14.323Z",
+  "currency": "COP",
+  "rows": [
+    {
+      "id": "36",
+      "sku": "PAN-016",
+      "name": "Pan de masa Madre de orégano y queso",
+      "price": "7900.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "19",
+      "sku": "PAN-003",
+      "name": "Pan de Queso con Arequipe",
+      "price": "3400.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "37",
+      "sku": "PAN-017",
+      "name": "Pan de queso con arequipe",
+      "price": "8900.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "23",
+      "sku": "PAN-007",
+      "name": "Pan de Queso con Arequipe  Paquete *4",
+      "price": "12200.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "18",
+      "sku": "PAN-002",
+      "name": "Pan de queso con bocadillo",
+      "price": "3400.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "22",
+      "sku": "PAN-006",
+      "name": "Pan de Queso con Bocadillo Paquete  *4",
+      "price": "12200.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "27",
+      "sku": "PAN-011",
+      "name": "Pan de queso con Bocadillo XL",
+      "price": "8900.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "20",
+      "sku": "PAN-004",
+      "name": "Pan de Queso Dulce",
+      "price": "3400.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "21",
+      "sku": "PAN-005",
+      "name": "Pan de Queso Dulce Paquete  *4",
+      "price": "12200.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "25",
+      "sku": "PAN-009",
+      "name": "Pan de Queso dulce XL",
+      "price": "8900.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "17",
+      "sku": "PAN-001",
+      "name": "Pan Doble Queso",
+      "price": "3900.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "24",
+      "sku": "PAN-008",
+      "name": "Pan Doble Queso Paquete *4",
+      "price": "13900.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "28",
+      "sku": "PAN-012",
+      "name": "Pan mantequilla",
+      "price": "1000.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "29",
+      "sku": "PAN-013",
+      "name": "Pan mantequilla Paquete * 6",
+      "price": "5400.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "26",
+      "sku": "PAN-010",
+      "name": "Pan Salado Suave",
+      "price": "3900.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "33",
+      "sku": "PAN-015",
+      "name": "Piñita dulce * 6",
+      "price": "4900.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "32",
+      "sku": "PAN-014",
+      "name": "Piñita Suave * 4",
+      "price": "3900.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "42",
+      "sku": "PAN-020",
+      "name": "Piñita suave * 6",
+      "price": "3900.00",
+      "active": 1,
+      "category": "Panes",
+      "categoryOrder": 1
+    },
+    {
+      "id": "34",
+      "sku": "HOHJ-003",
+      "name": "Deditos de Queso",
+      "price": "3900.00",
+      "active": 1,
+      "category": "Hojaldres",
+      "categoryOrder": 2
+    },
+    {
+      "id": "31",
+      "sku": "HOJ-002",
+      "name": "Pastelito de Carne",
+      "price": "3900.00",
+      "active": 1,
+      "category": "Hojaldres",
+      "categoryOrder": 2
+    },
+    {
+      "id": "35",
+      "sku": "HOJ-004",
+      "name": "Pastelito de Jamón con Queso",
+      "price": "3900.00",
+      "active": 1,
+      "category": "Hojaldres",
+      "categoryOrder": 2
+    },
+    {
+      "id": "30",
+      "sku": "HOJ-001",
+      "name": "Pastelito de Pollo",
+      "price": "3900.00",
+      "active": 1,
+      "category": "Hojaldres",
+      "categoryOrder": 2
+    },
+    {
+      "id": "49",
+      "sku": "BIZ-001",
+      "name": "Bizcochuelos Brazo de Reina",
+      "price": "4000.00",
+      "active": 1,
+      "category": "Postres",
+      "categoryOrder": 2
+    },
+    {
+      "id": "50",
+      "sku": "BIZ-002",
+      "name": "Postre tres leches",
+      "price": "5000.00",
+      "active": 1,
+      "category": "Postres",
+      "categoryOrder": 2
+    },
+    {
+      "id": "48",
+      "sku": "GALLE-02",
+      "name": "Galleta Ajedrez",
+      "price": "700.00",
+      "active": 1,
+      "category": "Galletas",
+      "categoryOrder": 3
+    },
+    {
+      "id": "41",
+      "sku": "AGALL-002",
+      "name": "Galleta Ajedrez *3",
+      "price": "1990.00",
+      "active": 1,
+      "category": "Galletas",
+      "categoryOrder": 3
+    },
+    {
+      "id": "47",
+      "sku": "GALLE-01",
+      "name": "Galleta Risada",
+      "price": "700.00",
+      "active": 1,
+      "category": "Galletas",
+      "categoryOrder": 3
+    },
+    {
+      "id": "40",
+      "sku": "GALL-001",
+      "name": "Galleta Risada *3",
+      "price": "1990.00",
+      "active": 1,
+      "category": "Galletas",
+      "categoryOrder": 3
+    },
+    {
+      "id": "45",
+      "sku": "BEB-022",
+      "name": "Café americano fuerte",
+      "price": "5000.00",
+      "active": 1,
+      "category": "Café",
+      "categoryOrder": 4
+    },
+    {
+      "id": "44",
+      "sku": "BEB-021",
+      "name": "Café americano suave",
+      "price": "4000.00",
+      "active": 1,
+      "category": "Café",
+      "categoryOrder": 4
+    },
+    {
+      "id": "15",
+      "sku": "BEB-011",
+      "name": "Café Dalgona De Arequipe",
+      "price": "9500.00",
+      "active": 1,
+      "category": "Café",
+      "categoryOrder": 4
+    },
+    {
+      "id": "43",
+      "sku": "BEB-020",
+      "name": "Café espreso",
+      "price": "4000.00",
+      "active": 1,
+      "category": "Café",
+      "categoryOrder": 4
+    },
+    {
+      "id": "16",
+      "sku": "BEB-012",
+      "name": "Capuchino Le Mokaï",
+      "price": "7000.00",
+      "active": 1,
+      "category": "Café",
+      "categoryOrder": 4
+    },
+    {
+      "id": "14",
+      "sku": "BEB-010",
+      "name": "Frapuchino de Arequipe",
+      "price": "15000.00",
+      "active": 1,
+      "category": "Café",
+      "categoryOrder": 4
+    },
+    {
+      "id": "46",
+      "sku": "BEB-025",
+      "name": "Frapuchino de café",
+      "price": "14000.00",
+      "active": 1,
+      "category": "Café",
+      "categoryOrder": 4
+    },
+    {
+      "id": "10",
+      "sku": "BEB-006",
+      "name": "Jugo de Corozo",
+      "price": "8990.00",
+      "active": 1,
+      "category": "Bebidas",
+      "categoryOrder": 5
+    },
+    {
+      "id": "38",
+      "sku": "BEB-09",
+      "name": "Jugo de fresa",
+      "price": "8990.00",
+      "active": 1,
+      "category": "Bebidas",
+      "categoryOrder": 5
+    },
+    {
+      "id": "11",
+      "sku": "BEB-007",
+      "name": "Jugo de Guanábana",
+      "price": "10990.00",
+      "active": 1,
+      "category": "Bebidas",
+      "categoryOrder": 5
+    },
+    {
+      "id": "12",
+      "sku": "BEB-008",
+      "name": "Jugo de Lulo",
+      "price": "9990.00",
+      "active": 1,
+      "category": "Bebidas",
+      "categoryOrder": 5
+    },
+    {
+      "id": "9",
+      "sku": "BEB-005",
+      "name": "Jugo de Maracuyá",
+      "price": "11990.00",
+      "active": 1,
+      "category": "Bebidas",
+      "categoryOrder": 5
+    },
+    {
+      "id": "7",
+      "sku": "BEB-003",
+      "name": "Limonada Cerezada Le Mokaï",
+      "price": "10000.00",
+      "active": 1,
+      "category": "Bebidas",
+      "categoryOrder": 5
+    },
+    {
+      "id": "6",
+      "sku": "BEB-002",
+      "name": "Limonada de Coco Le Mokaï",
+      "price": "10000.00",
+      "active": 1,
+      "category": "Bebidas",
+      "categoryOrder": 5
+    },
+    {
+      "id": "5",
+      "sku": "BEB-001",
+      "name": "Limonada de Hierbabuena Le Mokaï",
+      "price": "10000.00",
+      "active": 1,
+      "category": "Bebidas",
+      "categoryOrder": 5
+    },
+    {
+      "id": "8",
+      "sku": "BEB-004",
+      "name": "Limonada Natural",
+      "price": "10000.00",
+      "active": 1,
+      "category": "Bebidas",
+      "categoryOrder": 5
+    },
+    {
+      "id": "13",
+      "sku": "BEB-009",
+      "name": "Malteada de Chocolate",
+      "price": "11000.00",
+      "active": 1,
+      "category": "Malteadas",
+      "categoryOrder": 6
+    }
+  ]
+}

@@ -1,0 +1,561 @@
+{
+  "status": "success",
+  "data": {
+    "menu": {
+      "business": {
+        "name": "Le Mokai Pan y Cafe",
+        "slug": "mokai-panaderia-cafe",
+        "timezone": "America/Bogota",
+        "currencyCode": "COP",
+        "tagline": "Hacer que el buen pan y el buen café vuelvan a importar.",
+        "phone": "301 0364865",
+        "address": "Manzana 8 casa 1A La castellana",
+        "openingHoursText": "7:00 a. m. - 10:00 p. m.",
+        "instagram": "@lemokaicoffe",
+        "logoUrl": "/uploads/business-logos/c756631c-26a4-4121-8d60-ef58efc8c4ec.webp",
+        "primaryColor": "#1E332A",
+        "accentColor": "#EAE4DF",
+        "publicMenuDescription": "Hacer que el buen pan y el buen café vuelvan a importar.",
+        "publicOrderingEnabled": true
+      },
+      "locations": [
+        {
+          "id": "1",
+          "code": "POS-CASTELLANA",
+          "name": "Le Mokai La Castellana",
+          "address": "Manzana 8 casa 1A La castellana",
+          "phone": "3006018709"
+        }
+      ],
+      "categories": [
+        {
+          "id": "6",
+          "name": "Panes",
+          "description": null,
+          "imageUrl": null,
+          "displayOrder": 1,
+          "products": [
+            {
+              "id": "36",
+              "name": "Pan de masa Madre de orégano y queso",
+              "description": "Pan de autentica masa madre, sin azucares ni grasas añadidas y con fermentado natural.",
+              "imageUrl": "/uploads/catalog/e4ee7bb9-18e4-4a31-bdc6-67d52649a8e0.webp",
+              "currentPrice": "7900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "19",
+              "name": "Pan de Queso con Arequipe",
+              "description": null,
+              "imageUrl": "/uploads/catalog/5976658f-5a28-4add-bcb9-b657d30b75b7.webp",
+              "currentPrice": "3400.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "37",
+              "name": "Pan de queso con arequipe",
+              "description": null,
+              "imageUrl": "/uploads/catalog/f16ebb84-308e-4e53-8748-87705f07f234.webp",
+              "currentPrice": "8900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "23",
+              "name": "Pan de Queso con Arequipe  Paquete *4",
+              "description": "Paquete * 4 de pan de queso con arequipe",
+              "imageUrl": "/uploads/catalog/06e9cedf-803f-4d52-8e7c-cf0633837a62.webp",
+              "currentPrice": "12200.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "18",
+              "name": "Pan de queso con bocadillo",
+              "description": "Delicioso pan de queso costeño con bocadillo",
+              "imageUrl": "/uploads/catalog/58e471ee-5e41-47af-9e40-081a468874be.webp",
+              "currentPrice": "3400.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "22",
+              "name": "Pan de Queso con Bocadillo Paquete  *4",
+              "description": "Paquete * 4 de pan de queso con bocadillo",
+              "imageUrl": "/uploads/catalog/a807424f-7562-4963-a58c-a2d93fb1ccee.webp",
+              "currentPrice": "12200.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "27",
+              "name": "Pan de queso con Bocadillo XL",
+              "description": "Pan grande con buen queso y bocadillo",
+              "imageUrl": "/uploads/catalog/237c3131-2b95-4e1c-a2a8-72f1073a4516.webp",
+              "currentPrice": "8900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "20",
+              "name": "Pan de Queso Dulce",
+              "description": "Delicioso pan de queso tradicional dulcecito",
+              "imageUrl": "/uploads/catalog/bccf559c-ef7f-499b-9708-4316084b0a58.webp",
+              "currentPrice": "3400.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "21",
+              "name": "Pan de Queso Dulce Paquete  *4",
+              "description": null,
+              "imageUrl": "/uploads/catalog/fee956a0-28bc-4fce-8770-c5de578fe2a5.webp",
+              "currentPrice": "12200.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "25",
+              "name": "Pan de Queso dulce XL",
+              "description": null,
+              "imageUrl": "/uploads/catalog/f997970a-4e4a-4ee4-835e-2a536180451a.webp",
+              "currentPrice": "8900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "17",
+              "name": "Pan Doble Queso",
+              "description": "Pan con queso costeño y queso mozzarella",
+              "imageUrl": "/uploads/catalog/ab310e2b-a32f-4801-a2e3-41c32c6ebb04.webp",
+              "currentPrice": "3900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "24",
+              "name": "Pan Doble Queso Paquete *4",
+              "description": "Paquete * 4 de panes con queso costeño y mozzarella",
+              "imageUrl": "/uploads/catalog/12cb981a-7007-4f90-b545-1c69dff02d08.webp",
+              "currentPrice": "13900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "28",
+              "name": "Pan mantequilla",
+              "description": "Pan de Mantequilla extra suave",
+              "imageUrl": "/uploads/catalog/89c92eb9-bd97-45dd-8e92-e180c565536d.webp",
+              "currentPrice": "1000.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "29",
+              "name": "Pan mantequilla Paquete * 6",
+              "description": "Paquete * 4 de panes de mantequilla extra suaves",
+              "imageUrl": "/uploads/catalog/6bbb2216-6485-402d-b6b9-f127ac18666b.webp",
+              "currentPrice": "5400.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "26",
+              "name": "Pan Salado Suave",
+              "description": "Nuestro pan Salado Suave es famoso por su cautivante sabor y suavidad.",
+              "imageUrl": "/uploads/catalog/deb4480c-672d-4d91-84ba-28d5a6f3d736.webp",
+              "currentPrice": "3900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "33",
+              "name": "Piñita dulce * 6",
+              "description": "Deliciosa piñita tradicional * 6",
+              "imageUrl": "/uploads/catalog/1f1d2fcb-2e3c-4b68-a7d8-bbc822e37cde.webp",
+              "currentPrice": "4900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "32",
+              "name": "Piñita Suave * 4",
+              "description": "Paquete de piñitas saldas suaves * 4",
+              "imageUrl": "/uploads/catalog/1f0ad634-72c9-48f3-bbed-9374fd2a421c.webp",
+              "currentPrice": "3900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "42",
+              "name": "Piñita suave * 6",
+              "description": "Piñitas suaves doradas",
+              "imageUrl": "/uploads/catalog/62b45bf0-4846-43fa-92ff-7faf241be47c.webp",
+              "currentPrice": "3900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "9",
+          "name": "Hojaldres",
+          "description": "Productos hechos con hojaldres",
+          "imageUrl": null,
+          "displayOrder": 2,
+          "products": [
+            {
+              "id": "34",
+              "name": "Deditos de Queso",
+              "description": "Delicioso dedito con queso de hojaldre horneado",
+              "imageUrl": "/uploads/catalog/ce1e073b-d850-4478-8993-ac29541982cb.webp",
+              "currentPrice": "3900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "31",
+              "name": "Pastelito de Carne",
+              "description": "Pastelito de carne de hojaldre horneado",
+              "imageUrl": "/uploads/catalog/df7cf41e-6f23-4cbf-ba89-52a5623e6202.webp",
+              "currentPrice": "3900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "35",
+              "name": "Pastelito de Jamón con Queso",
+              "description": "Pastelitos de jamón con queso horneados",
+              "imageUrl": null,
+              "currentPrice": "3900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "30",
+              "name": "Pastelito de Pollo",
+              "description": "Pastelito de pollo de hojaldre horneado",
+              "imageUrl": "/uploads/catalog/2415940c-6079-4932-b50d-e9b83eeae043.webp",
+              "currentPrice": "3900.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "10",
+          "name": "Galletas",
+          "description": null,
+          "imageUrl": null,
+          "displayOrder": 3,
+          "products": [
+            {
+              "id": "48",
+              "name": "Galleta Ajedrez",
+              "description": null,
+              "imageUrl": null,
+              "currentPrice": "700.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "41",
+              "name": "Galleta Ajedrez *3",
+              "description": null,
+              "imageUrl": null,
+              "currentPrice": "1990.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "47",
+              "name": "Galleta Risada",
+              "description": null,
+              "imageUrl": null,
+              "currentPrice": "700.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "40",
+              "name": "Galleta Risada *3",
+              "description": "Galleta Risada tradicional",
+              "imageUrl": null,
+              "currentPrice": "1990.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "8",
+          "name": "Café",
+          "description": null,
+          "imageUrl": null,
+          "displayOrder": 4,
+          "products": [
+            {
+              "id": "45",
+              "name": "Café americano fuerte",
+              "description": null,
+              "imageUrl": null,
+              "currentPrice": "5000.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "44",
+              "name": "Café americano suave",
+              "description": null,
+              "imageUrl": null,
+              "currentPrice": "4000.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "15",
+              "name": "Café Dalgona De Arequipe",
+              "description": null,
+              "imageUrl": "/uploads/catalog/04a37c25-7ea7-4dfa-a035-b7ef5d3c4d0f.webp",
+              "currentPrice": "9500.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "43",
+              "name": "Café espreso",
+              "description": null,
+              "imageUrl": null,
+              "currentPrice": "4000.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "16",
+              "name": "Capuchino Le Mokaï",
+              "description": null,
+              "imageUrl": "/uploads/catalog/9660b49b-01d3-45e0-b871-cf26ac7d57b4.webp",
+              "currentPrice": "7000.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "14",
+              "name": "Frapuchino de Arequipe",
+              "description": null,
+              "imageUrl": "/uploads/catalog/0c6411e3-fa14-46bb-b63d-b5e11d2efda8.webp",
+              "currentPrice": "15000.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "46",
+              "name": "Frapuchino de café",
+              "description": null,
+              "imageUrl": null,
+              "currentPrice": "14000.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "5",
+          "name": "Bebidas",
+          "description": null,
+          "imageUrl": null,
+          "displayOrder": 5,
+          "products": [
+            {
+              "id": "10",
+              "name": "Jugo de Corozo",
+              "description": null,
+              "imageUrl": "/uploads/catalog/2b00f9fb-5c3d-4540-9c3e-59ccae099ee7.webp",
+              "currentPrice": "8990.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "38",
+              "name": "Jugo de fresa",
+              "description": null,
+              "imageUrl": null,
+              "currentPrice": "8990.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "11",
+              "name": "Jugo de Guanábana",
+              "description": null,
+              "imageUrl": "/uploads/catalog/09e4a699-92b0-4a98-8fd7-384c0e7232c2.webp",
+              "currentPrice": "10990.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "12",
+              "name": "Jugo de Lulo",
+              "description": null,
+              "imageUrl": "/uploads/catalog/0215dfa2-0585-4d87-9ea1-15e187c143a2.webp",
+              "currentPrice": "9990.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "9",
+              "name": "Jugo de Maracuyá",
+              "description": null,
+              "imageUrl": "/uploads/catalog/0c5ad5fb-b408-4b05-a965-d54f6f4be57d.webp",
+              "currentPrice": "11990.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "7",
+              "name": "Limonada Cerezada Le Mokaï",
+              "description": null,
+              "imageUrl": "/uploads/catalog/769b0cfb-8dfa-42a0-bee8-f91526f7df5e.webp",
+              "currentPrice": "10000.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "6",
+              "name": "Limonada de Coco Le Mokaï",
+              "description": null,
+              "imageUrl": "/uploads/catalog/a6355e0e-d082-4f9e-8a5c-3cf6337c26f8.webp",
+              "currentPrice": "10000.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "5",
+              "name": "Limonada de Hierbabuena Le Mokaï",
+              "description": null,
+              "imageUrl": "/uploads/catalog/4352154e-e7fa-4efa-876c-d6b00eaf40af.webp",
+              "currentPrice": "10000.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            },
+            {
+              "id": "8",
+              "name": "Limonada Natural",
+              "description": null,
+              "imageUrl": "/uploads/catalog/45f0a65a-a33d-420d-96cf-74d158d891ce.webp",
+              "currentPrice": "10000.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "7",
+          "name": "Malteadas",
+          "description": null,
+          "imageUrl": null,
+          "displayOrder": 6,
+          "products": [
+            {
+              "id": "13",
+              "name": "Malteada de Chocolate",
+              "description": null,
+              "imageUrl": "/uploads/catalog/ef777b17-4175-44b2-9fdf-655e4dc15e53.webp",
+              "currentPrice": "11000.00",
+              "isOrderable": true,
+              "availableLocationIds": [
+                "1"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
