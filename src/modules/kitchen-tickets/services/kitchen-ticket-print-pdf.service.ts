@@ -117,13 +117,13 @@ const buildKitchenTicketPrintPdf = (
 
       const formatDate = (value: Date | string): string =>
         new Intl.DateTimeFormat("es-CO", {
-          timeZone: "UTC",
+          timeZone: "America/Bogota",
           dateStyle: "short",
           timeStyle: "short",
         }).format(new Date(value));
 
-      text(`Contenido: ${formatDate(snapshot.generatedAt)} UTC`);
-      text(`Registro: ${formatDate(print.createdAt)} UTC`);
+      text(`Contenido: ${formatDate(snapshot.generatedAt)} (Bogotá)`);
+      text(`Registro: ${formatDate(print.createdAt)} (Bogotá)`);
 
       if (print.reason) {
         text(`Motivo: ${print.reason}`);
