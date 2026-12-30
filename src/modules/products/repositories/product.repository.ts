@@ -17,6 +17,7 @@ type ProductRow = RowDataPacket & {
   preparationAreaId: string;
   taxClassId: string | null;
   priceIncludesTax: number;
+  isPubliclyVisible: number;
   fulfillmentMode: ProductFulfillmentMode;
   sku: string | null;
   name: string;
@@ -47,6 +48,7 @@ const mapProductRow = (row: ProductRow): Product => ({
   preparationAreaId: row.preparationAreaId,
   taxClassId: row.taxClassId,
   priceIncludesTax: Boolean(row.priceIncludesTax),
+  isPubliclyVisible: Boolean(row.isPubliclyVisible),
   fulfillmentMode: row.fulfillmentMode,
   sku: row.sku,
   name: row.name,
@@ -92,6 +94,7 @@ const productListSelect = `
     CAST(p.current_price AS CHAR)
       AS currentPrice,
     p.is_active AS isActive,
+    p.is_publicly_visible AS isPubliclyVisible,
     p.created_at AS createdAt,
     p.updated_at AS updatedAt,
     c.name AS categoryName,
@@ -226,6 +229,7 @@ const findProductById = async (
           CAST(current_price AS CHAR)
             AS currentPrice,
           is_active AS isActive,
+          is_publicly_visible AS isPubliclyVisible,
           created_at AS createdAt,
           updated_at AS updatedAt
         FROM products
@@ -260,9 +264,10 @@ const createProduct = async (
         name,
         description,
         image_url,
-        current_price
+        current_price,
+        is_publicly_visible
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
     [
       businessId,
@@ -276,6 +281,7 @@ const createProduct = async (
       data.description,
       imageUrl,
       data.currentPrice,
+      data.isPubliclyVisible ?? true,
     ],
   );
 
@@ -342,7 +348,8 @@ const updateProduct = async (
         sku = ?,
         name = ?,
         description = ?,
-        current_price = ?
+        current_price = ?,
+        is_publicly_visible = ?
       WHERE
         business_id = ?
         AND id = ?
@@ -357,6 +364,7 @@ const updateProduct = async (
       data.name,
       data.description,
       data.currentPrice,
+      data.isPubliclyVisible,
       businessId,
       productId,
     ],

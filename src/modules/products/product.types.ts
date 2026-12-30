@@ -10,6 +10,7 @@ type Product = Readonly<{
   preparationAreaId: string;
   taxClassId: string | null;
   priceIncludesTax: boolean;
+  isPubliclyVisible: boolean;
   fulfillmentMode: ProductFulfillmentMode;
   sku: string | null;
   name: string;
@@ -39,6 +40,7 @@ type CreateProductData = Readonly<{
   preparationAreaId: string;
   taxClassId: string | null;
   priceIncludesTax: boolean;
+  isPubliclyVisible: boolean;
   fulfillmentMode: ProductFulfillmentMode;
   sku: string | null;
   name: string;
@@ -51,6 +53,7 @@ type UpdateProductData = Readonly<{
   preparationAreaId: string;
   taxClassId: string | null;
   priceIncludesTax: boolean;
+  isPubliclyVisible: boolean;
   fulfillmentMode: ProductFulfillmentMode;
   sku: string | null;
   name: string;

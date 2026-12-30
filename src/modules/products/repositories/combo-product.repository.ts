@@ -184,9 +184,10 @@ const createComboProductRecord = async (
             name,
             description,
             image_url,
-            current_price
+            current_price,
+            is_publicly_visible
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
       [
         businessId,
@@ -200,6 +201,7 @@ const createComboProductRecord = async (
         input.description,
         imageUrl,
         input.currentPrice,
+        input.isPubliclyVisible ?? true,
       ],
     );
 

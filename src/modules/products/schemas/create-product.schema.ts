@@ -45,6 +45,8 @@ const createProductSchema = z
 
     priceIncludesTax: booleanFormFieldSchema,
 
+    isPubliclyVisible: booleanFormFieldSchema,
+
     fulfillmentMode: z.enum(["PREPARE_TO_ORDER", "READY_TO_SERVE"]),
 
     sku: z

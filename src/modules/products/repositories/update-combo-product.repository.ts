@@ -9,6 +9,7 @@ type LockedComboProductRow = RowDataPacket & {
   preparationAreaId: string;
   taxClassId: string | null;
   priceIncludesTax: number;
+  isPubliclyVisible: number;
   fulfillmentMode: ProductFulfillmentMode;
   sku: string | null;
   name: string;
@@ -85,6 +86,7 @@ const updateComboProductRecord = async (
               AS priceIncludesTax,
             p.fulfillment_mode
               AS fulfillmentMode,
+            p.is_publicly_visible AS isPubliclyVisible,
             p.sku,
             p.name,
             p.description,
@@ -357,7 +359,8 @@ const updateComboProductRecord = async (
           name = ?,
           description = ?,
           image_url = ?,
-          current_price = ?
+          current_price = ?,
+          is_publicly_visible = ?
         WHERE
           business_id = ?
           AND id = ?
@@ -385,6 +388,7 @@ const updateComboProductRecord = async (
 
         imageUrl ?? currentCombo.imageUrl,
         input.currentPrice ?? currentCombo.currentPrice,
+        input.isPubliclyVisible ?? Boolean(currentCombo.isPubliclyVisible),
 
         businessId,
         comboProductId,

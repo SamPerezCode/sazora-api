@@ -99,6 +99,8 @@ const updateProduct = async (
         : currentProduct.taxClassId,
 
     priceIncludesTax: input.priceIncludesTax ?? currentProduct.priceIncludesTax,
+    isPubliclyVisible:
+      input.isPubliclyVisible ?? currentProduct.isPubliclyVisible,
 
     fulfillmentMode: input.fulfillmentMode ?? currentProduct.fulfillmentMode,
     sku: input.sku !== undefined ? input.sku : currentProduct.sku,
