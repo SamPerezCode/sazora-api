@@ -1,4 +1,5 @@
 import { inventoryAssetRouter } from "../modules/inventory-assets/inventory-asset.routes";
+import { dailyProductionRouter } from "../modules/daily-production/daily-production.routes";
 import { Router } from "express";
 import { printingRouter } from "../modules/printing/printing.routes";
 
@@ -71,6 +72,7 @@ apiRouter.use("/deliveries", deliveryRouter);
 
 apiRouter.use("/inventory-items", inventoryItemRouter);
 apiRouter.use("/inventory-assets", inventoryAssetRouter);
+apiRouter.use("/daily-production", dailyProductionRouter);
 apiRouter.use("/inventory-movements", inventoryMovementRouter);
 apiRouter.use("/product-inventory-links", productInventoryLinkRouter);
 apiRouter.use("/inventory-reports", inventoryReportRouter);
