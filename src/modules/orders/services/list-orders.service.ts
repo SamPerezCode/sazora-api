@@ -12,6 +12,7 @@ const listOrders = async (
     pageSize: query.pageSize,
 
     ...(locationId === undefined ? {} : { locationId }),
+    ...(query.productIds === undefined ? {} : { productIds: query.productIds }),
 
     ...(query.status === undefined
       ? {}

@@ -5,6 +5,7 @@ import {
   getAdvanceReceiptController,
 } from "../order-payments/controllers/advance-payment.controller";
 import { Router } from "express";
+import { listOrderHistoryProductsController } from "./controllers/order-history-products.controller";
 
 import { authenticate } from "../auth/middlewares/authenticate.middleware";
 import { authorizePermissions } from "../auth/middlewares/authorize-permissions.middleware";
@@ -38,6 +39,13 @@ import {
 } from "./controllers/order-prebill.controller";
 
 const orderRouter = Router();
+
+orderRouter.get(
+  "/history-products",
+  authenticate,
+  authorizePermissions("orders.read"),
+  listOrderHistoryProductsController,
+);
 
 orderRouter.get(
   "/",

@@ -130,6 +130,16 @@ const findOrdersByBusinessId = async (
     queryValues.push(filters.locationId);
   }
 
+  if (filters.productIds?.length) {
+    whereConditions.push(`EXISTS (
+      SELECT 1 FROM order_items matched_item
+      WHERE matched_item.business_id=o.business_id AND matched_item.order_id=o.id
+        AND matched_item.product_id IN (${filters.productIds.map(() => "?").join(",")})
+        AND (matched_item.status='ACTIVE' OR o.status='CANCELLED')
+    )`);
+    queryValues.push(...filters.productIds);
+  }
+
   const whereClause = whereConditions.join("\n          AND ");
   const offset = (filters.page - 1) * filters.pageSize;
 

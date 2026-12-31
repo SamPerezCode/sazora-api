@@ -138,6 +138,7 @@ type OrderListItem = Order &
 
 type ListOrdersFilters = Readonly<{
   locationId?: string;
+  productIds?: readonly string[];
   status?: OrderStatus;
   serviceType?: OrderServiceType;
   sourceChannel?: OrderSourceChannel;

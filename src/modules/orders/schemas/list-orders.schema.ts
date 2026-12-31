@@ -9,6 +9,14 @@ const listOrdersQuerySchema = z
   .object({
     locationId: databaseIdSchema.optional(),
 
+    productIds: z
+      .string()
+      .max(1000)
+      .regex(/^[1-9]\d*(?:,[1-9]\d*)*$/, "Selecciona productos válidos")
+      .transform((value) => [...new Set(value.split(","))])
+      .refine((ids) => ids.length <= 50, "Selecciona hasta 50 productos")
+      .optional(),
+
     status: z
       .enum(["OPEN", "CONFIRMED", "DELIVERED", "CLOSED", "CANCELLED"])
       .optional(),
