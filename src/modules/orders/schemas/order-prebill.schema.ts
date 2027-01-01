@@ -64,6 +64,10 @@ const orderPrebillSnapshotSchema = z.object({
     serviceType: z.enum(["TABLE", "TAKEAWAY", "DELIVERY"]),
     tableName: z.string().nullable(),
     customerName: z.string().nullable(),
+    customerPhone: z.string().nullable().optional(),
+    customerEmail: z.string().nullable().optional(),
+    customerAddress: z.string().nullable().optional(),
+    deliveryAddress: z.string().nullable().optional(),
   }),
 
   logoPngBase64: z.string().nullable(),

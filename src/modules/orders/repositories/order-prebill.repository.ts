@@ -9,6 +9,7 @@ import type {
 
 import { preparePrintLogo } from "../../../shared/images/prepare-print-logo";
 import { databasePool } from "../../../database/pool";
+import { readOrderDocumentCustomer } from "./order-document-customer.repository";
 import { AppError } from "../../../shared/errors/app-error";
 
 import {
@@ -474,6 +475,11 @@ const captureOrderDocumentSnapshot = async (
     header.logoUrl,
   );
 
+  const customer = await readOrderDocumentCustomer(
+    connection,
+    businessId,
+    orderId,
+  );
   const snapshot = {
     schemaVersion: 1,
     templateVersion: 4,
@@ -503,7 +509,12 @@ const captureOrderDocumentSnapshot = async (
       statusAtIssue: header.orderStatus,
       serviceType: header.serviceType,
       tableName: header.tableName,
-      customerName: header.customerName,
+      customerName: customer.name ?? header.customerName,
+      customerPhone: customer.phone,
+      customerEmail: customer.email,
+      customerAddress: customer.address,
+      deliveryAddress:
+        header.serviceType === "DELIVERY" ? customer.address : null,
     },
 
     logoPngBase64,

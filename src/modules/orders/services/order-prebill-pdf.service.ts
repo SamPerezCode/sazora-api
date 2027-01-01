@@ -183,15 +183,29 @@ const buildOrderPrebillPdf = (
         text(`Cliente: ${snapshot.order.customerName}`);
       }
 
+      if (snapshot.order.customerPhone)
+        text(`Contacto: ${snapshot.order.customerPhone}`);
+      const customerAddress =
+        snapshot.order.deliveryAddress ?? snapshot.order.customerAddress;
+      if (customerAddress)
+        text(
+          `${snapshot.order.serviceType === "DELIVERY" ? "Dirección de entrega" : "Dirección del cliente"}: ${customerAddress}`,
+        );
+      if (snapshot.order.customerEmail)
+        text(`Correo del cliente: ${snapshot.order.customerEmail}`);
+
       if (advance) {
         text(`Pedido N.º ${advance.order.id}`);
-        if (advance.order.customerPhone)
-          text(`Contacto: ${advance.order.customerPhone}`);
-        if (advance.order.deliveryAddress)
-          text(`Dirección de entrega: ${advance.order.deliveryAddress}`);
         text("No es una factura electrónica.");
       }
-      text("-".repeat(Math.floor(contentWidth / measure.font("Helvetica").fontSize(fontSize).widthOfString("-"))));
+      text(
+        "-".repeat(
+          Math.floor(
+            contentWidth /
+              measure.font("Helvetica").fontSize(fontSize).widthOfString("-"),
+          ),
+        ),
+      );
 
       for (const item of snapshot.items) {
         text(item.productName, true);
@@ -209,7 +223,14 @@ const buildOrderPrebillPdf = (
         }
       }
 
-      text("-".repeat(Math.floor(contentWidth / measure.font("Helvetica").fontSize(fontSize).widthOfString("-"))));
+      text(
+        "-".repeat(
+          Math.floor(
+            contentWidth /
+              measure.font("Helvetica").fontSize(fontSize).widthOfString("-"),
+          ),
+        ),
+      );
 
       text(
         `Base antes de impuestos: ` +
@@ -229,7 +250,14 @@ const buildOrderPrebillPdf = (
         true,
       );
 
-      text("-".repeat(Math.floor(contentWidth / measure.font("Helvetica").fontSize(fontSize).widthOfString("-"))));
+      text(
+        "-".repeat(
+          Math.floor(
+            contentWidth /
+              measure.font("Helvetica").fontSize(fontSize).widthOfString("-"),
+          ),
+        ),
+      );
       if (receipt) {
         text("PAGOS", true);
 
@@ -256,8 +284,6 @@ const buildOrderPrebillPdf = (
         text("Total aplicado: " + formatPrebillMoney(receipt.totals.paidTotal));
 
         text("Cambio total: " + formatPrebillMoney(receipt.totals.changeTotal));
-
-
 
         text("Gracias por su compra.", false, true);
       } else {

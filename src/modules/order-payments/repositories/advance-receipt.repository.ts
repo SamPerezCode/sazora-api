@@ -93,7 +93,11 @@ const captureAdvanceReceipt = async (
      FROM orders o WHERE o.business_id=? AND o.id=?`,
     [businessId, orderId],
   );
-  const address = deliveryAddress ?? customers[0]?.address ?? null;
+  const address =
+    deliveryAddress ??
+    base.order.deliveryAddress ??
+    customers[0]?.address ??
+    null;
   if (base.order.serviceType === "DELIVERY" && !address)
     throw new AppError(
       "Indica la dirección del domicilio antes de verificar el pago",
@@ -112,7 +116,7 @@ const captureAdvanceReceipt = async (
     paymentBatchId: batch.id,
     order: {
       ...base.order,
-      customerPhone: customers[0]?.phone ?? null,
+      customerPhone: base.order.customerPhone ?? customers[0]?.phone ?? null,
       deliveryAddress: base.order.serviceType === "DELIVERY" ? address : null,
     },
     totals: {

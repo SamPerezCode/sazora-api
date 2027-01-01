@@ -9,6 +9,7 @@ import type {
 } from "mysql2/promise";
 
 import { databasePool } from "../../../database/pool";
+import { readOrderDocumentCustomer } from "../../orders/repositories/order-document-customer.repository";
 import { AppError } from "../../../shared/errors/app-error";
 import { preparePrintLogo } from "../../../shared/images/prepare-print-logo";
 
@@ -216,6 +217,11 @@ const createSaleReceipt = async (
     }
   }
 
+  const customer = await readOrderDocumentCustomer(
+    databasePool,
+    auth.businessId,
+    sale.orderId,
+  );
   const snapshot: SaleReceiptSnapshot = saleReceiptSnapshotSchema.parse({
     schemaVersion: 1,
     templateVersion: 4,
@@ -245,7 +251,12 @@ const createSaleReceipt = async (
       statusAtIssue: "CLOSED",
       serviceType: sale.serviceType,
       tableName: table?.name ?? null,
-      customerName: order.customerName,
+      customerName: customer.name ?? order.customerName,
+      customerPhone: customer.phone,
+      customerEmail: customer.email,
+      customerAddress: customer.address,
+      deliveryAddress:
+        sale.serviceType === "DELIVERY" ? customer.address : null,
     },
 
     sale: {

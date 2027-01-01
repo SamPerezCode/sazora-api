@@ -29,6 +29,12 @@ type KitchenTicketPrintSnapshot = Readonly<{
   restaurantTableCode: string | null;
   restaurantTableName: string | null;
   orderNotes: string | null;
+  customer?: Readonly<{
+    name: string | null;
+    phone: string | null;
+    email: string | null;
+    address: string | null;
+  }>;
   generatedAt: string;
   items: readonly KitchenTicketPrintSnapshotItem[];
 }>;

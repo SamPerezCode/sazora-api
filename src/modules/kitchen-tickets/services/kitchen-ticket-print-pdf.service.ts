@@ -106,6 +106,17 @@ const buildKitchenTicketPrintPdf = (
 
       text(`Servicio: ${services[snapshot.serviceType]}`);
 
+      if (snapshot.customer?.name)
+        text(`Cliente: ${snapshot.customer.name}`, true);
+      if (snapshot.customer?.phone)
+        text(`Teléfono del cliente: ${snapshot.customer.phone}`);
+      if (snapshot.customer?.address)
+        text(
+          `${snapshot.serviceType === "DELIVERY" ? "Dirección de entrega" : "Dirección del cliente"}: ${snapshot.customer.address}`,
+        );
+      if (snapshot.customer?.email)
+        text(`Correo del cliente: ${snapshot.customer.email}`);
+
       if (snapshot.restaurantTableName || snapshot.restaurantTableCode) {
         text(
           `Mesa: ${
@@ -133,7 +144,14 @@ const buildKitchenTicketPrintPdf = (
         text(`NOTAS DEL PEDIDO: ${snapshot.orderNotes}`, true);
       }
 
-      text("-".repeat(Math.floor(contentWidth / measure.font("Helvetica").fontSize(fontSize).widthOfString("-"))));
+      text(
+        "-".repeat(
+          Math.floor(
+            contentWidth /
+              measure.font("Helvetica").fontSize(fontSize).widthOfString("-"),
+          ),
+        ),
+      );
 
       const statuses = {
         PENDING: "Pendiente",
@@ -152,7 +170,14 @@ const buildKitchenTicketPrintPdf = (
           text(`NOTA: ${item.notes}`, true);
         }
 
-        text("-".repeat(Math.floor(contentWidth / measure.font("Helvetica").fontSize(fontSize).widthOfString("-"))));
+        text(
+          "-".repeat(
+            Math.floor(
+              contentWidth /
+                measure.font("Helvetica").fontSize(fontSize).widthOfString("-"),
+            ),
+          ),
+        );
       }
 
       if (snapshot.kitchenTicketFooter) {

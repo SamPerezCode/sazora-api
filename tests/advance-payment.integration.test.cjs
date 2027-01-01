@@ -143,7 +143,7 @@ const newOrder = async (service = "TAKEAWAY", publicAddress = null) => {
     [id, id],
   );
   if (publicAddress)
-    await pool.execute("INSERT INTO public_order_requests VALUES(?,1,?,?)", [
+    await pool.execute("INSERT INTO public_order_requests(id,business_id,order_id,delivery_address) VALUES(?,1,?,?)", [
       id,
       id,
       publicAddress,

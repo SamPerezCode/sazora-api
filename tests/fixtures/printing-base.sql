@@ -60,3 +60,10 @@ CREATE TABLE order_items (id BIGINT UNSIGNED PRIMARY KEY,business_id BIGINT UNSI
 INSERT INTO order_items VALUES (38,1,'Agua F11','READY_TO_SERVE',1,NULL);
 CREATE TABLE kitchen_ticket_items (id BIGINT UNSIGNED PRIMARY KEY,business_id BIGINT UNSIGNED,kitchen_ticket_id BIGINT UNSIGNED,order_item_id BIGINT UNSIGNED,preparation_status VARCHAR(40),created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3));
 INSERT INTO kitchen_ticket_items (id,business_id,kitchen_ticket_id,order_item_id,preparation_status) VALUES (31,1,19,38,'READY');
+-- Customer data available to new document snapshots (all fictional).
+ALTER TABLE orders ADD customer_name VARCHAR(150) NULL, ADD customer_phone VARCHAR(40) NULL,
+ ADD customer_email VARCHAR(254) NULL, ADD commercial_customer_id BIGINT UNSIGNED NULL;
+CREATE TABLE commercial_customers(id BIGINT UNSIGNED PRIMARY KEY,business_id BIGINT UNSIGNED,
+ legal_name VARCHAR(200),billing_phone VARCHAR(40),billing_email VARCHAR(254),fiscal_address VARCHAR(250));
+CREATE TABLE public_order_requests(id BIGINT UNSIGNED PRIMARY KEY,business_id BIGINT UNSIGNED,order_id BIGINT UNSIGNED,
+ delivery_address VARCHAR(300),customer_name VARCHAR(150),customer_phone VARCHAR(40),customer_email VARCHAR(254));

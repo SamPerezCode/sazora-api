@@ -1,4 +1,5 @@
 import { AppError } from "../../../shared/errors/app-error";
+import { hashPassword } from "../../auth/services/password.service";
 import type { Employee } from "../employee.types";
 import { findEmployeeByMembershipId } from "../repositories/employee.repository";
 import { updateEmployeeRecord } from "../repositories/update-employee.repository";
@@ -24,6 +25,10 @@ const updateEmployee = async (
       {
         fullName: input.fullName,
         email: input.email,
+        passwordHash:
+          input.password === undefined
+            ? undefined
+            : await hashPassword(input.password),
       },
     );
 
@@ -33,13 +38,6 @@ const updateEmployee = async (
           "El empleado no existe en este negocio",
           404,
           "EMPLOYEE_NOT_FOUND",
-        );
-
-      case "ADMIN_IDENTITY_NOT_EDITABLE":
-        throw new AppError(
-          "Los datos de una cuenta administrativa no pueden modificarse desde este endpoint",
-          409,
-          "ADMIN_IDENTITY_NOT_EDITABLE",
         );
 
       case "SHARED_IDENTITY_NOT_EDITABLE":

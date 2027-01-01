@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import { authenticate } from "../auth/middlewares/authenticate.middleware";
+import { authorizeRoles } from "../auth/middlewares/authorize-roles.middleware";
 import { authorizePermissions } from "../auth/middlewares/authorize-permissions.middleware";
 import {
   getEmployeeLocationsController,
@@ -69,6 +70,7 @@ employeeRouter.get(
 employeeRouter.patch(
   "/:employeeMembershipId",
   authenticate,
+  authorizeRoles("ADMIN"),
   authorizePermissions("employees.manage"),
   updateEmployeeController,
 );

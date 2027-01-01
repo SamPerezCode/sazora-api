@@ -1,12 +1,11 @@
 -- Additive fixture for a disposable local MySQL only. All money is fictional.
 ALTER TABLE businesses ADD currency_code VARCHAR(3) DEFAULT 'COP', ADD timezone VARCHAR(50) DEFAULT 'America/Bogota';
 ALTER TABLE business_settings ADD tax_id VARCHAR(50), ADD address VARCHAR(200), ADD phone VARCHAR(40), ADD show_logo_on_receipts BOOLEAN DEFAULT FALSE;
-ALTER TABLE orders ADD customer_name VARCHAR(120), ADD customer_phone VARCHAR(40), ADD payment_verified_at DATETIME(3), ADD confirmed_at DATETIME(3);
+ALTER TABLE orders ADD payment_verified_at DATETIME(3), ADD confirmed_at DATETIME(3);
 ALTER TABLE order_items ADD order_id BIGINT UNSIGNED, ADD product_id BIGINT UNSIGNED, ADD preparation_area_id BIGINT UNSIGNED,
  ADD status VARCHAR(30) DEFAULT 'ACTIVE', ADD unit_price DECIMAL(18,2) DEFAULT 2160,
  ADD unit_net_price DECIMAL(18,6) DEFAULT 2000, ADD unit_tax_amount DECIMAL(18,6) DEFAULT 160,
  ADD tax_name VARCHAR(120) DEFAULT 'IVA prueba', ADD tax_rate DECIMAL(10,4) DEFAULT 8, ADD price_includes_tax BOOLEAN DEFAULT TRUE;
-CREATE TABLE public_order_requests(id BIGINT UNSIGNED PRIMARY KEY,business_id BIGINT UNSIGNED,order_id BIGINT UNSIGNED,delivery_address VARCHAR(300));
 CREATE TABLE cash_registers(id BIGINT UNSIGNED PRIMARY KEY,business_id BIGINT UNSIGNED,location_id BIGINT UNSIGNED);
 CREATE TABLE cash_sessions(id BIGINT UNSIGNED PRIMARY KEY,business_id BIGINT UNSIGNED,cash_register_id BIGINT UNSIGNED,status VARCHAR(20));
 CREATE TABLE payment_methods(id BIGINT UNSIGNED PRIMARY KEY,business_id BIGINT UNSIGNED,code VARCHAR(30),name VARCHAR(120),payment_type VARCHAR(20),requires_reference BOOLEAN,affects_cash BOOLEAN,allows_change BOOLEAN,is_active BOOLEAN);

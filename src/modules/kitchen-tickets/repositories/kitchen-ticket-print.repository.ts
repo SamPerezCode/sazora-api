@@ -5,6 +5,7 @@ import type {
 } from "mysql2/promise";
 
 import { databasePool } from "../../../database/pool";
+import { readOrderDocumentCustomer } from "../../orders/repositories/order-document-customer.repository";
 import type { OrderServiceType, OrderStatus } from "../../orders/order.types";
 import type { ProductFulfillmentMode } from "../../products/product.types";
 import type {
@@ -303,6 +304,15 @@ const createKitchenTicketPrint = async (
       createdAt,
       logoPngBase64,
     );
+    const customer = await readOrderDocumentCustomer(
+      connection,
+      businessId,
+      ticket.orderId,
+    );
+    const documentSnapshot: KitchenTicketPrintSnapshot = {
+      ...contentSnapshot,
+      customer,
+    };
     const [insertResult] = await connection.execute<ResultSetHeader>(
       `
         INSERT INTO kitchen_ticket_prints (
@@ -326,7 +336,7 @@ const createKitchenTicketPrint = async (
         printType,
         reason,
         input.printerName,
-        JSON.stringify(contentSnapshot),
+        JSON.stringify(documentSnapshot),
         createdAt,
       ],
     );
@@ -344,7 +354,7 @@ const createKitchenTicketPrint = async (
         printType,
         reason,
         printerName: input.printerName,
-        contentSnapshot,
+        contentSnapshot: documentSnapshot,
         createdAt,
       },
     };

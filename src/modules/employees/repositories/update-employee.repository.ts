@@ -6,10 +6,6 @@ type EmployeeIdentityRow = RowDataPacket & {
   userId: string;
 };
 
-type AdminRoleRow = RowDataPacket & {
-  id: string;
-};
-
 type MembershipCountRow = RowDataPacket & {
   membershipCount: string;
 };
@@ -17,6 +13,7 @@ type MembershipCountRow = RowDataPacket & {
 type UpdateEmployeeData = Readonly<{
   fullName: string | undefined;
   email: string | undefined;
+  passwordHash: string | undefined;
 }>;
 
 type UpdateEmployeeRecordResult =
@@ -25,9 +22,6 @@ type UpdateEmployeeRecordResult =
     }>
   | Readonly<{
       kind: "EMPLOYEE_NOT_FOUND";
-    }>
-  | Readonly<{
-      kind: "ADMIN_IDENTITY_NOT_EDITABLE";
     }>
   | Readonly<{
       kind: "SHARED_IDENTITY_NOT_EDITABLE";
@@ -69,31 +63,6 @@ const updateEmployeeRecord = async (
       };
     }
 
-    const [adminRoleRows] = await connection.execute<AdminRoleRow[]>(
-      `
-        SELECT
-          CAST(bmr.id AS CHAR) AS id
-        FROM business_membership_roles AS bmr
-        INNER JOIN roles AS r
-          ON r.id = bmr.role_id
-        WHERE
-          bmr.business_membership_id = ?
-          AND bmr.is_active = TRUE
-          AND r.is_active = TRUE
-          AND r.code = 'ADMIN'
-        LIMIT 1
-      `,
-      [employeeMembershipId],
-    );
-
-    if (adminRoleRows[0]) {
-      await connection.rollback();
-
-      return {
-        kind: "ADMIN_IDENTITY_NOT_EDITABLE",
-      };
-    }
-
     const [membershipCountRows] = await connection.execute<
       MembershipCountRow[]
     >(
@@ -123,11 +92,27 @@ const updateEmployeeRecord = async (
         UPDATE users
         SET
           full_name = COALESCE(?, full_name),
-          email = COALESCE(?, email)
+          email = COALESCE(?, email),
+          password_hash = COALESCE(?, password_hash),
+          auth_version = auth_version + ?
         WHERE id = ?
       `,
-      [data.fullName ?? null, data.email ?? null, identity.userId],
+      [
+        data.fullName ?? null,
+        data.email ?? null,
+        data.passwordHash ?? null,
+        data.passwordHash === undefined ? 0 : 1,
+        identity.userId,
+      ],
     );
+
+    if (data.passwordHash !== undefined || data.email !== undefined) {
+      await connection.execute(
+        `UPDATE password_reset_tokens SET invalidated_at=UTC_TIMESTAMP(3)
+         WHERE user_id=? AND used_at IS NULL AND invalidated_at IS NULL`,
+        [identity.userId],
+      );
+    }
 
     await connection.commit();
 
